@@ -1,0 +1,21 @@
+# local state / secrets
+.env
+*.local
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
+!environments/*.tfvars
+crash.log
+
+# build output
+coverage.out
+coverage.html
+/dist/
+
+# editor
+.idea/
+.vscode/
+*.swp
+.DS_Store
