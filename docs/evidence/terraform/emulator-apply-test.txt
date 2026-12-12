@@ -1,0 +1,92 @@
+# Offline apply of the real Terraform code (bootstrap + staging + production) against the 'moto' AWS emulator.
+# This is NOT a real AWS apply: an emulator does not enforce IAM, run user-data or boot instances.
+$ terraform/tests/moto/run.sh
+
+== Start moto on http://127.0.0.1:15001
+
+== bootstrap: init, validate, apply
+Success! The configuration is valid.
+
+aws_s3_bucket_lifecycle_configuration.state: Still creating... [00m50s elapsed]
+aws_s3_bucket_lifecycle_configuration.state: Creation complete after 55s [id=devops-task-tfstate-123456789012]
+
+Apply complete! Resources: 13 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+ecr_repository_name = "devops-task"
+ecr_repository_url = "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/devops-task"
+github_deploy_role_arn = "arn:aws:iam::123456789012:role/devops-task-github-deploy"
+region = "ap-southeast-1"
+state_bucket = "devops-task-tfstate-123456789012"
+PASS state bucket exists
+PASS state bucket versioning enabled
+PASS state bucket encrypted with a customer-managed KMS key
+PASS KMS key rotation enabled
+PASS state bucket blocks public ACLs
+PASS ECR tags are immutable
+PASS OIDC trust is limited to main/environments
+PASS pull requests cannot assume the deploy role
+
+== staging: init, validate, apply
+Success! The configuration is valid.
+
+aws_iam_instance_profile.instance: Creation complete after 5s [id=devops-task-staging-instance]
+aws_instance.app: Creating...
+aws_instance.app: Still creating... [00m10s elapsed]
+aws_instance.app: Creation complete after 10s [id=i-85578499b30de6998]
+
+Apply complete! Resources: 9 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_url = "http://54.214.116.153:80"
+instance_id = "i-85578499b30de6998"
+log_group_name = "/devops-task/staging/app"
+public_ip = "54.214.116.153"
+security_group_id = "sg-d9ac5634411ee6266"
+PASS staging: only tcp/80 ingress
+PASS staging: only tcp/443 egress
+PASS staging: IMDSv2 required
+PASS staging: log retention = 7 days
+PASS staging: log group name
+PASS staging: user-data carries APP_ENV=staging
+PASS staging: no credentials in user-data
+PASS staging: instance role has no wildcard actions
+
+== production: init, validate, apply
+Success! The configuration is valid.
+
+aws_iam_instance_profile.instance: Creation complete after 6s [id=devops-task-production-instance]
+aws_instance.app: Creating...
+aws_instance.app: Still creating... [00m10s elapsed]
+aws_instance.app: Creation complete after 10s [id=i-c63ad0add02be98d6]
+
+Apply complete! Resources: 9 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_url = "http://54.214.211.230:80"
+instance_id = "i-c63ad0add02be98d6"
+log_group_name = "/devops-task/production/app"
+public_ip = "54.214.211.230"
+security_group_id = "sg-eb6e5017a18a1da49"
+PASS production: only tcp/80 ingress
+PASS production: only tcp/443 egress
+PASS production: IMDSv2 required
+PASS production: log retention = 30 days
+PASS production: log group name
+PASS production: user-data carries APP_ENV=production
+PASS production: no credentials in user-data
+PASS production: instance role has no wildcard actions
+
+== destroy (proves clean teardown)
+
+Destroy complete! Resources: 9 destroyed.
+
+Destroy complete! Resources: 9 destroyed.
+
+Destroy complete! Resources: 13 destroyed.
+
+All emulator checks passed.
+exit code: 0
