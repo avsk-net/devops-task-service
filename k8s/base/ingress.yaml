@@ -1,0 +1,20 @@
+# Standard networking.k8s.io/v1 Ingress: portable across controllers. Local kind
+# uses Traefik (class "traefik"); on EKS the class/annotations change (see
+# k8s/README.md). The host is set per environment in the overlays.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: devops-task-service
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: app.localtest.me     # overridden in overlays
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devops-task-service
+                port:
+                  name: http

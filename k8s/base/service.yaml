@@ -1,0 +1,13 @@
+# Stable in-cluster address and load balancing across the Ready pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-task-service
+spec:
+  type: ClusterIP            # only reachable inside the cluster; the Ingress exposes it
+  selector:
+    app.kubernetes.io/name: devops-task-service
+  ports:
+    - name: http
+      port: 80               # what clients (the Ingress) connect to
+      targetPort: http       # the container port named "http" (8080)
