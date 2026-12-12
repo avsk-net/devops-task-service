@@ -1,0 +1,21 @@
+---
+# A drop-in file (not edits to /etc/sysctl.conf) keeps our settings in one
+# removable place. The handler applies it to the running kernel.
+
+# Exists on every real host; minimal container images may lack it.
+- name: Make sure the sysctl drop-in directory exists
+  ansible.builtin.file:
+    path: "{{ hardening_sysctl_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the sysctl hardening drop-in
+  ansible.builtin.template:
+    src: sysctl-hardening.conf.j2
+    dest: "{{ hardening_sysctl_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply sysctl settings

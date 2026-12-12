@@ -1,0 +1,77 @@
+---
+# sshd hardening. Every step is aimed at "cannot lock the operator out":
+#   1. skip entirely when sshd is not installed (the EC2 host uses SSM);
+#   2. refuse to disable root login if we are connected as root over SSH;
+#   3. validate the new file with `sshd -t` BEFORE it replaces the old one;
+#   4. reload (not restart) sshd, so open sessions survive;
+#   5. check the EFFECTIVE configuration afterwards (sshd -T).
+
+- name: Look for the sshd binary
+  ansible.builtin.stat:
+    path: "{{ hardening_sshd_path }}"
+  register: hardening_sshd_stat
+
+- name: Harden sshd
+  when: hardening_sshd_stat.stat.exists
+  block:
+    - name: Refuse to cut off the account Ansible logs in with
+      ansible.builtin.assert:
+        that:
+          - >-
+            hardening_ssh_allow_root_connection | bool
+            or hardening_ssh_permit_root_login != 'no'
+            or ansible_connection | default('ssh') not in ['ssh', 'paramiko']
+            or ansible_user | default('') != 'root'
+        fail_msg: >-
+          Ansible connects over SSH as root and this role would set
+          PermitRootLogin no, locking the next run out. Connect as a normal
+          user with sudo, or set hardening_ssh_allow_root_connection: true.
+        quiet: true
+
+    - name: Make sure the sshd drop-in directory exists
+      ansible.builtin.file:
+        path: "{{ hardening_ssh_dropin | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # validate: runs on a temporary copy; if sshd -t fails, the task fails and
+    # the existing file is left exactly as it was.
+    - name: Install the sshd hardening drop-in (validated with sshd -t)
+      ansible.builtin.template:
+        src: sshd-hardening.conf.j2
+        dest: "{{ hardening_ssh_dropin }}"
+        owner: root
+        group: root
+        mode: "0600"
+        validate: "{{ hardening_sshd_path }} -t -f %s"
+      notify: Reload sshd
+
+    # Apply the reload now (instead of at the end of the play) so the check
+    # below and any later task see the final state.
+    - name: Run pending handlers now
+      ansible.builtin.meta: flush_handlers
+
+    # sshd -T prints the configuration sshd would really use after merging the
+    # main file and all drop-ins. It catches a main sshd_config that has no
+    # "Include" line (drop-in silently ignored) or an earlier file that wins.
+    - name: Read the effective sshd configuration
+      ansible.builtin.command: "{{ hardening_sshd_path }} -T"
+      register: hardening_sshd_effective
+      changed_when: false
+      check_mode: false
+      when: not ansible_check_mode
+
+    - name: Verify the effective sshd settings
+      ansible.builtin.assert:
+        that:
+          - ('permitrootlogin ' ~ hardening_ssh_permit_root_login) in hardening_sshd_effective.stdout_lines
+          - ('passwordauthentication ' ~ hardening_ssh_password_authentication) in hardening_sshd_effective.stdout_lines
+          - ('x11forwarding ' ~ hardening_ssh_x11_forwarding) in hardening_sshd_effective.stdout_lines
+          - ('maxauthtries ' ~ hardening_ssh_max_auth_tries) in hardening_sshd_effective.stdout_lines
+        fail_msg: >-
+          sshd reports a different effective configuration than requested; the
+          drop-in is probably overridden or not included by /etc/ssh/sshd_config.
+        quiet: true
+      when: not ansible_check_mode

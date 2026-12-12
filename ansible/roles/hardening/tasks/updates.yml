@@ -1,0 +1,71 @@
+---
+# Automatic SECURITY updates. Security-only keeps the risk of an unattended
+# upgrade breaking the application low; nothing here reboots the machine
+# (kernel fixes still need a reboot you schedule yourself).
+
+- name: Install the automatic-update package
+  ansible.builtin.package:
+    name: "{{ hardening_auto_update_packages }}"
+    state: present
+  register: hardening_updates_pkg
+
+# --- Debian / Ubuntu: unattended-upgrades ---------------------------------------
+# The package's own 50unattended-upgrades already limits origins to the
+# "-security" pocket; this file is the on/off switch.
+- name: Enable daily unattended security upgrades (Debian family)
+  ansible.builtin.copy:
+    dest: "{{ hardening_apt_periodic_file }}"
+    content: |
+      // Managed by Ansible (role: hardening). Local changes will be overwritten.
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_facts['os_family'] == 'Debian'
+
+# --- Amazon Linux 2023: dnf-automatic -------------------------------------------
+# The package ships /etc/dnf/automatic.conf with "download only" defaults; we
+# change just the two keys we care about and leave the rest as packaged.
+- name: Check that dnf-automatic's config exists (RedHat family)
+  ansible.builtin.stat:
+    path: "{{ hardening_dnf_automatic_conf }}"
+  register: hardening_dnf_conf
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Restrict dnf-automatic to security updates
+  community.general.ini_file:
+    path: "{{ hardening_dnf_automatic_conf }}"
+    section: commands
+    option: upgrade_type
+    value: security
+    mode: "0644"
+    create: false
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - hardening_dnf_conf.stat.exists
+
+- name: Make dnf-automatic install (not just download) updates
+  community.general.ini_file:
+    path: "{{ hardening_dnf_automatic_conf }}"
+    section: commands
+    option: apply_updates
+    value: "yes"
+    mode: "0644"
+    create: false
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - hardening_dnf_conf.stat.exists
+
+# --- Timers (systemd only) ------------------------------------------------------
+# In check mode a package that "would be installed" has no unit yet, so the
+# timer cannot be queried; skip until it really exists.
+- name: Enable the update timer(s)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ hardening_auto_update_timers }}"
+  when:
+    - hardening_systemd_running | bool
+    - not (ansible_check_mode and hardening_updates_pkg is changed)

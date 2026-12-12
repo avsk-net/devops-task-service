@@ -1,0 +1,79 @@
+---
+# hardening role entry point. Each concern lives in its own file so it can be
+# read (and tagged) on its own. All tasks are idempotent and check-mode safe.
+
+- name: Stop early on an operating system this role was not written for
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['Debian', 'RedHat']
+    fail_msg: >-
+      Unsupported os_family '{{ ansible_facts['os_family'] }}'. Supported:
+      Debian/Ubuntu (apt) and Amazon Linux 2023 (dnf).
+    quiet: true
+
+# Package names and service names differ per family (chrony vs chronyd,
+# ssh vs sshd, ...): keep that difference in vars/ instead of `when:` in tasks.
+- name: Load OS-family specific names
+  ansible.builtin.include_vars: "{{ ansible_facts['os_family'] }}.yml"
+  tags: [always]
+
+# dnf refreshes its metadata by itself; apt needs the index refreshed before
+# installing. cache_valid_time limits it to once an hour so a second run does
+# not report a change. (update_cache/cache_valid_time exist only on the apt
+# module, which is why this is not a parameter of the generic package task.)
+- name: Refresh the apt package index (Debian family)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+  tags: [always]
+
+# ansible_service_mgr alone is not enough: it also reports "systemd" when the
+# systemd package is merely INSTALLED (/sbin/init points to it), which is the
+# case in a container after apt pulls it in as a dependency. /run/systemd/system
+# exists only when systemd really booted the machine (what sd_booted() checks).
+- name: Check whether systemd is really running
+  ansible.builtin.stat:
+    path: /run/systemd/system
+  register: hardening_run_systemd
+  tags: [always]
+
+- name: Remember whether service management through systemd is possible
+  ansible.builtin.set_fact:
+    hardening_systemd_running: >-
+      {{ ansible_facts['service_mgr'] == 'systemd' and hardening_run_systemd.stat.isdir | default(false) }}
+  tags: [always]
+
+- name: Configure automatic security updates
+  ansible.builtin.import_tasks: updates.yml
+  when: hardening_auto_updates_enabled | bool
+  tags: [updates]
+
+- name: Configure time synchronisation
+  ansible.builtin.import_tasks: time_sync.yml
+  when: hardening_time_sync_enabled | bool
+  tags: [time]
+
+- name: Apply kernel network hardening
+  ansible.builtin.import_tasks: sysctl.yml
+  when: hardening_sysctl_enabled | bool
+  tags: [sysctl]
+
+- name: Harden sshd (only if it is installed)
+  ansible.builtin.import_tasks: ssh.yml
+  when: hardening_ssh_enabled | bool
+  tags: [ssh]
+
+- name: Set the login banner (opt-in)
+  ansible.builtin.import_tasks: banner.yml
+  when: hardening_login_banner_enabled | bool
+  tags: [banner]
+
+- name: Remove legacy clear-text service packages
+  ansible.builtin.import_tasks: legacy_packages.yml
+  when: hardening_remove_legacy_packages | bool
+  tags: [packages]
+
+- name: Tighten permissions of sensitive files
+  ansible.builtin.import_tasks: file_permissions.yml
+  tags: [permissions]

@@ -1,0 +1,21 @@
+---
+# Handlers run once, at the end of the play, and only if a task notified them.
+# That is what keeps a second run free of restarts.
+
+# Apply the sysctl drop-in to the running kernel. Skipped in containers, where
+# /proc/sys is read-only (the file is still written and applies at next boot).
+# "-e" ignores keys the kernel does not know (e.g. IPv6 disabled).
+- name: Apply sysctl settings
+  ansible.builtin.command: sysctl -e --system
+  changed_when: true
+  when:
+    - hardening_sysctl_apply_live | bool
+    - ansible_facts['virtualization_type'] | default('') not in ['docker', 'podman', 'lxc', 'container']
+
+# Reload (not restart) so existing SSH sessions, including the one Ansible may
+# be using, are kept. Only possible when systemd manages services.
+- name: Reload sshd
+  ansible.builtin.service:
+    name: "{{ hardening_sshd_service }}"
+    state: reloaded
+  when: hardening_systemd_running | bool

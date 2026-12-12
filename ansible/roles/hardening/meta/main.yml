@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  author: devops-task-service
+  description: Basic, lock-out-safe server hardening for Amazon Linux 2023 and Debian/Ubuntu.
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Amazon Linux
+      versions: ["2023"]
+    - name: Debian
+      versions: ["bookworm"]
+    - name: Ubuntu
+      versions: ["jammy", "noble"]
+dependencies: []

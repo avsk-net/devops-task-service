@@ -1,0 +1,19 @@
+---
+# chrony keeps the clock right. We do not touch its configuration: on Amazon
+# Linux 2023 it already points at the Amazon Time Sync Service
+# (169.254.169.123), and Debian's default pool servers are fine.
+
+- name: Install chrony
+  ansible.builtin.package:
+    name: "{{ hardening_time_sync_package }}"
+    state: present
+  register: hardening_chrony_pkg
+
+- name: Enable and start chrony (systemd only)
+  ansible.builtin.systemd:
+    name: "{{ hardening_time_sync_service }}"
+    enabled: true
+    state: started
+  when:
+    - hardening_systemd_running | bool
+    - not (ansible_check_mode and hardening_chrony_pkg is changed)

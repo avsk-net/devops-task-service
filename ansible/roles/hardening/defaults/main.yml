@@ -1,0 +1,118 @@
+---
+# Defaults for the hardening role. Everything here can be overridden from the
+# inventory, group_vars or -e. Safe defaults: nothing below can lock you out of
+# SSM, break Docker or touch /tmp. Items that carry risk are opt-in.
+
+# --- Automatic security updates -----------------------------------------------
+# Why: most compromises use a vulnerability that already has a patch.
+# Installs security fixes only (not feature upgrades) and never reboots.
+hardening_auto_updates_enabled: true
+
+# --- Time synchronisation ------------------------------------------------------
+# Why: TLS certificate validity, log correlation and token expiry all depend on
+# a correct clock. chrony is already the default on Amazon Linux 2023 (talking
+# to the Amazon Time Sync Service); we only make sure it is installed + enabled
+# and deliberately do NOT overwrite its configuration.
+hardening_time_sync_enabled: true
+
+# --- Kernel network hardening (sysctl drop-in) ----------------------------------
+hardening_sysctl_enabled: true
+# Where the drop-in goes. Read at boot by systemd-sysctl and by `sysctl --system`.
+hardening_sysctl_file: /etc/sysctl.d/90-hardening.conf
+# Apply the values to the running kernel right away (handler). Containers cannot
+# write /proc/sys and are detected automatically; set false to only write the file.
+hardening_sysctl_apply_live: true
+# Each item becomes "# why" + "key = value" in the drop-in. We deliberately do
+# NOT set net.ipv4.ip_forward: Docker needs forwarding for container networking.
+hardening_sysctl_settings:
+  - key: net.ipv4.conf.all.rp_filter
+    value: 1
+    why: Drop packets whose source address could not be reached via the interface they arrived on (anti-spoofing). Use 2 (loose) with asymmetric routing.
+  - key: net.ipv4.conf.default.rp_filter
+    value: 1
+    why: Same as above for interfaces created later (e.g. Docker bridges).
+  - key: net.ipv4.conf.all.accept_source_route
+    value: 0
+    why: Refuse source-routed packets, which let a sender choose the path and bypass filters.
+  - key: net.ipv4.conf.default.accept_source_route
+    value: 0
+    why: Same as above for new IPv4 interfaces.
+  - key: net.ipv6.conf.all.accept_source_route
+    value: 0
+    why: Same as above for IPv6.
+  - key: net.ipv6.conf.default.accept_source_route
+    value: 0
+    why: Same as above for new IPv6 interfaces.
+  - key: net.ipv4.conf.all.accept_redirects
+    value: 0
+    why: A server has fixed routes; ICMP redirects only help an attacker reroute traffic (man-in-the-middle).
+  - key: net.ipv4.conf.default.accept_redirects
+    value: 0
+    why: Same as above for new IPv4 interfaces.
+  - key: net.ipv4.conf.all.secure_redirects
+    value: 0
+    why: Also ignore redirects that claim to come from a known gateway (the sender address can be forged).
+  - key: net.ipv6.conf.all.accept_redirects
+    value: 0
+    why: Same as accept_redirects, for IPv6.
+  - key: net.ipv6.conf.default.accept_redirects
+    value: 0
+    why: Same as above for new IPv6 interfaces.
+  - key: net.ipv4.conf.all.send_redirects
+    value: 0
+    why: This host is not a router for other hosts, so it must not tell others to change their routes.
+  - key: net.ipv4.conf.default.send_redirects
+    value: 0
+    why: Same as above for new interfaces.
+  - key: net.ipv4.tcp_syncookies
+    value: 1
+    why: Keep accepting connections under a SYN flood by answering with cookies instead of filling the backlog.
+  - key: net.ipv4.icmp_echo_ignore_broadcasts
+    value: 1
+    why: Do not answer broadcast pings, so the host cannot be used as a smurf-attack amplifier.
+  - key: net.ipv4.conf.all.log_martians
+    value: 1
+    why: Log packets with impossible source addresses; an early sign of spoofing or misrouting.
+  - key: kernel.kptr_restrict
+    value: 2
+    why: Hide kernel pointer addresses from all users; they help an attacker defeat KASLR when exploiting a kernel bug.
+  - key: kernel.dmesg_restrict
+    value: 1
+    why: Only root may read the kernel log, which can leak kernel addresses and hardware details.
+
+# --- SSH daemon hardening -------------------------------------------------------
+# Applied ONLY when sshd is installed (the EC2 host has none: it uses SSM).
+# Written as a drop-in so the distribution's sshd_config stays untouched, and
+# validated with `sshd -t` before it is put in place. sshd is reloaded, not
+# restarted, so existing sessions survive.
+hardening_ssh_enabled: true
+hardening_sshd_path: /usr/sbin/sshd
+hardening_ssh_dropin: /etc/ssh/sshd_config.d/00-hardening.conf
+# Values are strings, exactly as sshd_config spells them.
+hardening_ssh_permit_root_login: "no" # root is a known user name; force named, audited accounts.
+hardening_ssh_password_authentication: "no" # passwords can be brute-forced; keys practically cannot.
+hardening_ssh_x11_forwarding: "no" # X11 forwarding exposes the client's display to the server.
+hardening_ssh_max_auth_tries: 3 # cuts the number of guesses per connection.
+# LOCK-OUT GUARD: the play refuses to disable root login while Ansible itself
+# connects over SSH as root, because the very next run would be locked out.
+# Set true only if you know another way in exists.
+hardening_ssh_allow_root_connection: false
+
+# --- Login banner (optional, off by default) --------------------------------------
+# Some policies require a legal notice before login. It is cosmetic, so opt-in.
+# When enabled it is written to /etc/issue.net and referenced by sshd (Banner).
+hardening_login_banner_enabled: false
+hardening_login_banner_text: |
+  Authorized use only. Activity on this system may be monitored and logged.
+
+# --- Unneeded legacy services ----------------------------------------------------
+# Clear-text remote-access / legacy daemons nobody should run today. Removed
+# only if present (no-op otherwise). Package names per OS family are in vars/.
+hardening_remove_legacy_packages: true
+
+# --- File permissions -------------------------------------------------------------
+# Tighten a few sensitive files, only if they exist. Nothing here is read by a
+# non-root service.
+hardening_file_permissions:
+  - { path: /etc/crontab, mode: "0600" } # schedule of root jobs: no reason for others to read or edit it.
+  - { path: /etc/ssh/sshd_config, mode: "0600" } # sshd settings: only root needs them.

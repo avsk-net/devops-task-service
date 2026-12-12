@@ -1,0 +1,10 @@
+---
+# Amazon Linux 2023 (os_family RedHat, dnf).
+hardening_auto_update_packages: [dnf-automatic]
+hardening_dnf_automatic_conf: /etc/dnf/automatic.conf
+# dnf-automatic.timer reads automatic.conf (we set apply_updates = yes there).
+hardening_auto_update_timers: [dnf-automatic.timer]
+hardening_time_sync_package: chrony
+hardening_time_sync_service: chronyd
+hardening_sshd_service: sshd
+hardening_legacy_packages: [telnet-server, rsh-server, ypserv, tftp-server]

@@ -1,0 +1,10 @@
+---
+# Telnet, rsh, NIS and TFTP servers send credentials or data in clear text and
+# have no use on an application server. state: absent is a no-op when the
+# package is not installed (the normal case), so this is idempotent.
+# Docker, the SSM agent and sshd are never in these lists.
+
+- name: Remove legacy clear-text server packages
+  ansible.builtin.package:
+    name: "{{ hardening_legacy_packages }}"
+    state: absent

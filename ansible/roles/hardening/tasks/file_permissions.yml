@@ -1,0 +1,23 @@
+---
+# file: with state=file fails if the path is missing, so look first and only
+# touch what exists (e.g. /etc/ssh/sshd_config is absent on the SSM-only host).
+
+- name: Check which sensitive files exist
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop: "{{ hardening_file_permissions }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: hardening_perm_stat
+
+- name: Restrict their permissions
+  ansible.builtin.file:
+    path: "{{ item.item.path }}"
+    state: file
+    owner: root
+    group: root
+    mode: "{{ item.item.mode }}"
+  loop: "{{ hardening_perm_stat.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  when: item.stat.exists
