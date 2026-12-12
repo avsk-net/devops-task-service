@@ -1,0 +1,62 @@
+# Prometheus configuration.
+# Retention is NOT set here: it is a command-line flag (see the `prometheus`
+# service in docker-compose.monitoring.yml: --storage.tsdb.retention.time and
+# --storage.tsdb.retention.size).
+
+global:
+  # 15s is the de-facto default: fine enough to see a spike within a minute,
+  # coarse enough that storage stays small. Alert rules use rate(...[5m]),
+  # i.e. at least 20 samples per window, which keeps rates stable.
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s # how often alert rules are evaluated
+
+# Rule files are evaluated by Prometheus itself (no Alertmanager in this
+# assessment; firing alerts are visible in the Prometheus UI/API and in
+# Grafana > Alerting > Alert rules as "data source-managed" rules).
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # Prometheus scrapes itself so that a broken Prometheus is also visible.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # The application under observation. Service names are resolved by Docker's
+  # embedded DNS on the shared `monitoring` network.
+  - job_name: app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:8080"]
+
+  # Host metrics (CPU, memory, filesystems...).
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Per-container metrics (CPU, memory, working set, limits, network).
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      # SCOPE FILTER: cAdvisor sees every container on the Docker host. Keep
+      # only series that belong to this Compose project, so containers of
+      # other projects are never stored or shown. The project name comes from
+      # `name:` in docker-compose.yml (devops-task). On the single-host EC2
+      # deployment this is the same project; change the regex to widen or
+      # narrow the scope. Series without the label (e.g. the host root
+      # cgroup) are dropped too; host-level data comes from node-exporter.
+      - source_labels: [container_label_com_docker_compose_project]
+        regex: devops-task
+        action: keep
+
+  # The log pipeline: Loki and Alloy expose their own metrics, so a stalled
+  # log shipper shows up as a down target rather than as "no logs".
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy:12345"]

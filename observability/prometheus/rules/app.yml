@@ -1,0 +1,94 @@
+# Application alerts (metrics exposed by the Go service on /metrics).
+#
+# Every threshold and `for:` below has a reason, written next to the rule. The
+# same reasoning is summarised in observability/README.md.
+#
+# Design rules shared by all alerts:
+#  * Alert on symptoms users feel (down, errors, slowness), not on causes.
+#  * `for:` suppresses flapping: the condition must hold continuously for that
+#    long before the alert fires (state `pending` until then).
+#  * /health and /metrics are excluded from request-based alerts: probes and
+#    scrapes arrive every few seconds, are always 200 and fast, so they would
+#    dilute a real error ratio and flatter the latency quantiles.
+groups:
+  - name: app
+    rules:
+      - alert: AppDown
+        # `up` is 0 when the last scrape failed (connection refused, timeout,
+        # non-2xx). Scrape interval is 15s, so 1m = 4 consecutive failed
+        # scrapes: long enough to ride out a restart (the container starts in
+        # about a second) or one dropped scrape, short enough to page quickly
+        # on a real outage. Severity is critical: nothing works if the app is
+        # down.
+        expr: up{job="app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "App instance {{ $labels.instance }} is down"
+          description: >-
+            Prometheus could not scrape {{ $labels.instance }} for 1 minute.
+            Check `docker compose ps`, the container logs in Grafana (Loki,
+            {service="app"}) and the Containers dashboard (OOM kill?).
+          dashboard: "/d/app-overview"
+
+      - alert: HighErrorRate
+        # Ratio of 5xx responses to all user-facing responses over 5 minutes.
+        # * 5%: a healthy service sits near 0%; 1% would page on a handful of
+        #   failed requests at low traffic, while >=5% means roughly one user
+        #   in twenty is affected (a common SRE starting point for a page on a
+        #   99-99.5% availability target).
+        # * rate[5m]: smooths bursts; a single failed request cannot trip it.
+        # * `and ... > 0.05 req/s`: traffic floor (about 15 requests per 5m).
+        #   With almost no traffic one failed request is a 100% error ratio;
+        #   the floor prevents paging on noise. AppDown covers the "no traffic
+        #   because dead" case.
+        # * for: 2m: on top of the 5m window, the ratio must stay above the
+        #   threshold for 2 more minutes, so an incident pages within about
+        #   3-5 minutes while a short blip does not.
+        expr: |
+          (
+              sum(rate(http_request_errors_total{job="app", route!~"/health|/metrics"}[5m]))
+            /
+              sum(rate(http_requests_total{job="app", route!~"/health|/metrics"}[5m]))
+          ) > 0.05
+          and
+          sum(rate(http_requests_total{job="app", route!~"/health|/metrics"}[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5% of requests fail with 5xx"
+          description: >-
+            {{ $value | humanizePercentage }} of requests returned 5xx over the
+            last 5 minutes. Open the Application dashboard, then query Loki:
+            {service="app", level="error"} | path="/debug/error" (adapt path).
+          dashboard: "/d/app-overview"
+
+      - alert: HighLatencyP99
+        # p99 of request duration over 5 minutes, excluding probes/scrapes.
+        # * 0.5s: the service normally answers in a few milliseconds (histogram
+        #   buckets start at 1ms), so 500ms is two orders of magnitude slower
+        #   and clearly user-visible. 0.5 is also an exact bucket boundary, so
+        #   the quantile estimate is not interpolated across a wide bucket.
+        # * for: 10m: latency regressions are usually degradations, not
+        #   outages; a longer window avoids paging on a GC pause or a cold
+        #   cache. Severity is warning (ticket / chat, not a page).
+        # * same traffic floor as HighErrorRate: a p99 over a handful of
+        #   requests is meaningless.
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="app", route!~"/health|/metrics"}[5m]))
+          ) > 0.5
+          and
+          sum(rate(http_requests_total{job="app", route!~"/health|/metrics"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p99 request latency above 500ms"
+          description: >-
+            p99 latency is {{ $value | humanizeDuration }} over the last 5
+            minutes (normal: a few milliseconds). Check the latency panel by
+            route and the Containers dashboard for CPU throttling.
+          dashboard: "/d/app-overview"

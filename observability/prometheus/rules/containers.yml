@@ -1,0 +1,50 @@
+# Container and monitoring-stack alerts (cAdvisor + `up`).
+groups:
+  - name: containers
+    rules:
+      - alert: ContainerMemoryNearLimit
+        # Working-set memory above 90% of the container's configured limit.
+        # * working_set (not usage): usage includes reclaimable page cache; the
+        #   working set is what the kernel cannot easily reclaim, i.e. what
+        #   drives the OOM killer.
+        # * 90%: the OOM killer acts at 100%, and a Go service can allocate
+        #   several MB in a second, so 90% leaves a little time to react
+        #   (raise the limit, find the leak) before a kill and restart.
+        # * `limit > 0`: cAdvisor reports 0 for "no limit"; those containers
+        #   would otherwise produce +Inf ratios.
+        # * for: 5m: filters short allocation peaks, but is short enough to
+        #   act before a slow leak reaches the limit. Warning: the container
+        #   is still working.
+        expr: |
+          container_memory_working_set_bytes{name!=""}
+            / (container_spec_memory_limit_bytes{name!=""} > 0)
+          > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} uses over 90% of its memory limit"
+          description: >-
+            {{ $labels.name }} is at {{ $value | humanizePercentage }} of its
+            memory limit. It will be OOM-killed if it reaches 100%. See the
+            Containers dashboard (memory vs limit).
+          dashboard: "/d/containers-overview"
+
+  - name: monitoring
+    rules:
+      - alert: MonitoringTargetDown
+        # Any scrape target other than the app is down (node-exporter, cAdvisor,
+        # Loki, Alloy, Prometheus). A blind monitoring stack makes every other
+        # alert unreliable, so it deserves a notification, but it is not user
+        # impacting: warning severity and a longer `for: 5m` than AppDown to
+        # tolerate restarts while the monitoring stack itself is upgraded.
+        expr: up{job!="app"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Monitoring target {{ $labels.job }} is down"
+          description: >-
+            Scrape target {{ $labels.job }} ({{ $labels.instance }}) has been
+            unreachable for 5 minutes; related dashboards and alerts are blind.
+          dashboard: "/d/containers-overview"
