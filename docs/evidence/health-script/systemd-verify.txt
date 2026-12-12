@@ -1,0 +1,5 @@
+$ systemd-analyze --version | head -n1; systemd-analyze verify /etc/systemd/system/system-health.service /etc/systemd/system/system-health.timer && echo "systemd-analyze verify: no findings"; systemd-analyze security --offline=true /etc/systemd/system/system-health.service 2>&1 | tail -n 1
+systemd 257 (257.13-1~deb13u1)
+systemd-analyze verify: no findings
+→ Overall exposure level for system-health.service: 1.5 OK :-)
+exit code: 0

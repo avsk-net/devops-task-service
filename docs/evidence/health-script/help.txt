@@ -1,0 +1,60 @@
+$ scripts/system_health.sh --help
+Usage: system_health.sh [options]
+
+Collect CPU, memory, disk, load and top-process data, compare it with
+thresholds, append a timestamped entry to a log and exit 0/1/2.
+
+Thresholds (a metric above WARN is a warning, above CRIT is critical):
+  --cpu N            CPU usage warning, percent 0-100         (default 90)
+  --cpu-crit N       CPU usage critical, percent              (default 95)
+  --mem N            Memory used warning, percent 0-100       (default 85)
+  --mem-crit N       Memory used critical, percent            (default 95)
+  --disk N           Disk used warning per mount, percent     (default 80)
+  --disk-crit N      Disk used critical per mount, percent    (default 90)
+  --load X           5-minute load average warning            (default 1.0 x CPU cores)
+  --load-crit X      5-minute load average critical           (default 2.0 x CPU cores)
+  If you raise a warning threshold above the default critical one without
+  giving the matching --*-crit, the critical threshold follows it upward.
+  An explicit --*-crit below its warning threshold is rejected.
+
+Collection:
+  --interval SEC     Seconds between the two CPU samples, 1-60 (default 1)
+  --top N            Number of top memory processes, 0-50      (default 5)
+  --comm-only        Log only process names, not full command lines (command
+                     lines can contain secrets passed as arguments)
+
+Output:
+  --json             One JSON object per run instead of text (stdout and log)
+  --quiet            Print nothing to stdout (log and exit code still work)
+  --log-file PATH    Log file (default ./health_log.txt, env HEALTH_LOG_FILE)
+  --no-log           Do not write the log file
+  --max-size SIZE    Rotate when the log reaches SIZE bytes; K/M/G suffixes
+                     allowed                                   (default 1M)
+  --keep N           Rotated files to keep, 1-100              (default 5)
+  --compress         gzip rotated files (health_log.txt.1.gz ...)
+  --lock-timeout SEC Wait up to SEC seconds for the log lock, 0-300 (default 5);
+                     if still held, the log write and alert are skipped
+
+Alerting (environment only, so secrets never show up in 'ps' or shell history):
+  HEALTH_WEBHOOK_URL    Slack or Discord incoming-webhook URL. Unset = no alerts.
+  HEALTH_WEBHOOK_TYPE   slack | discord | auto (default auto: discord.com and
+                        discordapp.com hosts get {"content":..}, anything else
+                        gets Slack-style {"text":..})
+  --webhook-cooldown SEC  Re-send an unchanged alert at most every SEC seconds,
+                        0-604800; 0 = always send              (default 3600)
+  Alerts are sent only when a threshold is exceeded; a changed set of problems
+  (new metric, escalation to critical) is sent immediately. Delivery problems
+  are reported on stderr and never change the exit code.
+
+Other:
+  -h, --help         Show this help
+  -V, --version      Show version
+
+Exit codes:
+  0   healthy
+  1   at least one WARNING
+  2   at least one CRITICAL (the highest severity wins)
+  64  usage error (bad or unknown flag/value)
+  69  a required tool or /proc file is missing
+  73  log file or directory not writable
+exit code: 0

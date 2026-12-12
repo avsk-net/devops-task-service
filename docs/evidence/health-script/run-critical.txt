@@ -1,0 +1,17 @@
+$ scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit 2 --disk 1 --disk-crit 2
+=== system health | 2026-12-12T04:39:25Z | host=demo-host | status=CRITICAL ===
+CPU      : 34.2% busy over 1s, 8 cores  [warn>90% crit>95%]
+Memory   : 59.5% used, 6384 MiB available of 15758 MiB  [warn>1% crit>2%]
+Load avg : 1.90 2.80 2.85 (1/5/15 min, 5 min compared)  [warn>8.00 crit>16.00]
+Disks    : (warn>1% crit>2%)
+  /etc/hosts               ext4      77%  74455 of 103100 MiB used  (/dev/nvme0n1p2)
+Top 5 processes by memory:
+  PID        %MEM   RSS(MiB)  COMMAND
+  3645        0.0        4.2  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit...
+  3674        0.0        3.6  ps -eo pid=,rss=,pmem=,args= --sort=-rss -ww
+  3671        0.0        2.8  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit...
+  3672        0.0        2.3  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit...
+  3673        0.0        1.9  awk -v n=5 -v max=100 $1 ~ /^[0-9]+$/ && cnt < n { cmd = $4 for (i = 5; i <= NF; i++) cmd = cmd "...
+[CRITICAL] Memory usage is 59.5%, above critical threshold 2%
+[CRITICAL] Disk usage on /etc/hosts is 77%, above critical threshold 2%
+exit code: 2

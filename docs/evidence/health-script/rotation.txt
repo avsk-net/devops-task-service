@@ -1,0 +1,8 @@
+$ mkdir -p /tmp/rot && for i in 1 2 3 4 5 6 7 8; do scripts/system_health.sh --quiet --log-file /tmp/rot/health_log.txt --max-size 1K --keep 3 --compress; done; ls -l --time-style=+ /tmp/rot | sed "s/^\(\S*\) *[0-9]* \S* \S* */\1 /"
+total 16
+-rw-r----- 1069  health_log.txt
+-rw-r----- 538  health_log.txt.1.gz
+-rw-r----- 539  health_log.txt.2.gz
+-rw-r----- 536  health_log.txt.3.gz
+-rw-r----- 0  health_log.txt.lock
+exit code: 0

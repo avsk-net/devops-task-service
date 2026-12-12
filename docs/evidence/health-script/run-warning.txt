@@ -1,0 +1,16 @@
+$ scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit 95
+=== system health | 2026-12-12T04:39:24Z | host=demo-host | status=WARNING ===
+CPU      : 27.1% busy over 1s, 8 cores  [warn>90% crit>95%]
+Memory   : 59.4% used, 6396 MiB available of 15758 MiB  [warn>1% crit>95%]
+Load avg : 1.89 2.82 2.86 (1/5/15 min, 5 min compared)  [warn>8.00 crit>16.00]
+Disks    : (warn>80% crit>90%)
+  /etc/hosts               ext4      77%  74395 of 103100 MiB used  (/dev/nvme0n1p2)
+Top 5 processes by memory:
+  PID        %MEM   RSS(MiB)  COMMAND
+  3601        0.0        4.2  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit 95
+  3631        0.0        3.5  ps -eo pid=,rss=,pmem=,args= --sort=-rss -ww
+  3628        0.0        2.7  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit 95
+  3629        0.0        2.3  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt --mem 1 --mem-crit 95
+  3630        0.0        2.0  awk -v n=5 -v max=100 $1 ~ /^[0-9]+$/ && cnt < n { cmd = $4 for (i = 5; i <= NF; i++) cmd = cmd "...
+[WARNING] Memory usage is 59.4%, above warning threshold 1%
+exit code: 1
