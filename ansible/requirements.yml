@@ -1,0 +1,14 @@
+---
+# Collections needed to run site.yml. Install with:
+#   ansible-galaxy collection install -r requirements.yml
+# Versions are pinned (exact) so a run today and a run in six months use the
+# same modules. Bump deliberately, then re-run tests/run-tests.sh.
+#
+# Only community.general is needed here: community.general.ini_file edits
+# /etc/dnf/automatic.conf. Everything else is ansible.builtin.
+#
+# The collections for the optional AWS SSM connection are NOT listed here
+# because most users (and CI) do not need them: see requirements-ssm.yml.
+collections:
+  - name: community.general
+    version: 14.1.0

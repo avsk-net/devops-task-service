@@ -1,0 +1,11 @@
+---
+# systemd must re-read unit files after they change.
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# A changed timer definition only takes effect when the timer is restarted.
+- name: Restart system-health timer
+  ansible.builtin.systemd:
+    name: system-health.timer
+    state: restarted

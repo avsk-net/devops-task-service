@@ -1,0 +1,55 @@
+---
+# systemd path. The service and timer are copied unchanged from the repository
+# (scripts/systemd/); the thresholds go into a drop-in so the packaged unit
+# stays the single source of truth. The unit already runs as a DynamicUser with
+# a strict sandbox and LogsDirectory=system_health, which is why the log
+# directory is not managed here.
+
+- name: Install the service and timer units
+  ansible.builtin.copy:
+    src: "{{ health_check_repo_scripts_dir }}/systemd/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - system-health.service
+    - system-health.timer
+  notify:
+    - Reload systemd
+    - Restart system-health timer
+
+- name: Create the drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/system-health.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the thresholds drop-in
+  ansible.builtin.template:
+    src: system-health-thresholds.conf.j2
+    dest: /etc/systemd/system/system-health.service.d/10-thresholds.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+# One scheduler only: if an earlier run used cron, remove that entry.
+- name: Remove the cron fallback entry
+  ansible.builtin.file:
+    path: /etc/cron.d/system-health
+    state: absent
+
+# Units must be known to systemd before they can be enabled.
+- name: Apply unit changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the timer
+  ansible.builtin.systemd:
+    name: system-health.timer
+    enabled: true
+    state: started
+  # In check mode on a fresh host the unit file does not exist yet.
+  when: not ansible_check_mode

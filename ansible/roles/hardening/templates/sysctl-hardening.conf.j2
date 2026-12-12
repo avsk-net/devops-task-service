@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# Kernel network and information-leak hardening. Edit the role variable
+# hardening_sysctl_settings, not this file.
+#
+# net.ipv4.ip_forward is intentionally NOT set here: Docker needs it.
+{% for item in hardening_sysctl_settings %}
+
+# {{ item.why }}
+{{ item.key }} = {{ item.value }}
+{% endfor %}

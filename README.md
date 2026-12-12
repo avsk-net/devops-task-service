@@ -24,6 +24,7 @@ captured output that proves it.
 | Real `terraform apply`, ECR push, EC2 deploy, CloudWatch logs | **pending an AWS account** | see [Running it on AWS](#8-running-it-on-aws) |
 | Kubernetes (kind): rolling update, rollback, HPA | done, run | [evidence](docs/evidence/kubernetes) |
 | Observability: Prometheus, Grafana, Loki, Alloy, Node Exporter, cAdvisor (+ Alertmanager) | done, run | [screenshots](docs/evidence/dashboards), [evidence](docs/evidence/observability) |
+| Ansible host hardening + health-check roles (bonus) | done, linted, **converged in Debian and Amazon Linux containers** (systemd path and SSM connection untested) | [evidence](docs/evidence/ansible) |
 | `system_health.sh` | done, 105 tests | [evidence](docs/evidence/health-script) |
 
 ## Repository map
@@ -39,6 +40,7 @@ deploy/ec2/           deploy-app.sh (runs on the host) + local test
 terraform/            bootstrap/ (state, ECR, OIDC role) and the per-environment stack
 k8s/                  Kustomize base + staging/production overlays, kind setup, demo scripts
 scripts/              system_health.sh, systemd units, cron entry, tests
+ansible/              host hardening + health-check roles (bonus), container-tested
 docs/                 ci-cd.md and evidence/ (real outputs and screenshots)
 ```
 
@@ -122,6 +124,7 @@ scripts/tests/test_system_health.sh     # 105 checks
 deploy/ec2/test-deploy.sh               # deploy + failed deploy + automatic rollback, local registry
 
 terraform/tests/moto/run.sh             # real apply of both environments to an AWS emulator
+ansible/tests/run-tests.sh              # ansible-lint + converge on Debian and Amazon Linux, idempotency check
 k8s/scripts/kind-up.sh                  # kind cluster + Traefik + metrics-server + app (about 4 min)
 k8s/scripts/demo-rollout.sh             # zero-downtime update + rollback under load
 ```

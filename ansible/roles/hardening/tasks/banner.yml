@@ -1,0 +1,11 @@
+---
+# Optional pre-login notice. /etc/issue.net is what sshd shows when the drop-in
+# contains "Banner /etc/issue.net" (see the sshd template).
+
+- name: Write the login banner
+  ansible.builtin.copy:
+    dest: /etc/issue.net
+    content: "{{ hardening_login_banner_text }}"
+    owner: root
+    group: root
+    mode: "0644"

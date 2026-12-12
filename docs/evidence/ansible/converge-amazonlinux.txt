@@ -1,0 +1,481 @@
+$ docker run --rm --name ansible-test-amazonlinux --memory 1g --cpus 1 -v <repo>:/repo:ro amazonlinux:2023 bash /repo/ansible/tests/converge-in-container.sh
+Container OS: Amazon Linux 2023.12.20261209 (id=amzn)
+
+==== Bootstrap: python, ansible-core 2.19.15, openssh-server ====
+ansible [core 2.19.15]
+
+==== Run 0: --check --diff on a fresh container (must succeed and change nothing) ====
+$ ansible-playbook -i tests/inventory.ini site.yml --check --diff
+skipping: [localhost]
+
+TASK [hardening : Read the effective sshd configuration] ***********************
+skipping: [localhost]
+
+TASK [hardening : Verify the effective sshd settings] **************************
+skipping: [localhost]
+
+TASK [hardening : Write the login banner] **************************************
+skipping: [localhost]
+
+TASK [hardening : Remove legacy clear-text server packages] ********************
+ok: [localhost]
+
+TASK [hardening : Check which sensitive files exist] ***************************
+ok: [localhost] => (item=/etc/crontab)
+ok: [localhost] => (item=/etc/ssh/sshd_config)
+
+TASK [hardening : Restrict their permissions] **********************************
+skipping: [localhost] => (item=/etc/crontab) 
+ok: [localhost] => (item=/etc/ssh/sshd_config)
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=28   changed=13   unreachable=0    failed=0    skipped=21   rescued=0    ignored=0   
+
+PASS: check mode succeeded
+PASS: check mode installed nothing
+
+==== Run 1: first convergence ====
+$ ansible-playbook -i tests/inventory.ini site.yml
+
+PLAY [Harden the host and deploy the health check] *****************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [health_check : Stop early on an operating system this role was not written for] ***
+ok: [localhost]
+
+TASK [health_check : Load OS-family specific package names] ********************
+ok: [localhost]
+
+TASK [health_check : Refresh the apt package index (Debian family)] ************
+skipping: [localhost]
+
+TASK [health_check : Check whether systemd is really running] ******************
+ok: [localhost]
+
+TASK [health_check : Decide how to schedule the check] *************************
+ok: [localhost]
+
+TASK [health_check : Install what the script needs (ps, gzip, curl where applicable)] ***
+changed: [localhost]
+
+TASK [health_check : Install the health script] ********************************
+changed: [localhost]
+
+TASK [health_check : Create the documentation directory] ***********************
+changed: [localhost]
+
+TASK [health_check : Install the script documentation] *************************
+changed: [localhost]
+
+TASK [health_check : Check the webhook URL looks like an http(s) URL without quotes or spaces] ***
+skipping: [localhost]
+
+TASK [health_check : Write the webhook environment file] ***********************
+skipping: [localhost]
+
+TASK [health_check : Install the service and timer units] **********************
+skipping: [localhost] => (item=system-health.service) 
+skipping: [localhost] => (item=system-health.timer) 
+skipping: [localhost]
+
+TASK [health_check : Create the drop-in directory] *****************************
+skipping: [localhost]
+
+TASK [health_check : Install the thresholds drop-in] ***************************
+skipping: [localhost]
+
+TASK [health_check : Remove the cron fallback entry] ***************************
+skipping: [localhost]
+
+TASK [health_check : Apply unit changes now] ***********************************
+skipping: [localhost]
+
+TASK [health_check : Enable and start the timer] *******************************
+skipping: [localhost]
+
+TASK [health_check : Install the cron daemon] **********************************
+changed: [localhost]
+
+TASK [health_check : Create the log directory] *********************************
+changed: [localhost]
+
+TASK [health_check : Install the cron entry] ***********************************
+changed: [localhost]
+
+TASK [health_check : Run the health script once] *******************************
+ok: [localhost]
+
+TASK [health_check : Show the result] ******************************************
+ok: [localhost] => {
+    "msg": "system_health.sh exit code 1 (0 healthy, 1 warning, 2 critical)"
+}
+
+TASK [hardening : Stop early on an operating system this role was not written for] ***
+ok: [localhost]
+
+TASK [hardening : Load OS-family specific names] *******************************
+ok: [localhost]
+
+TASK [hardening : Refresh the apt package index (Debian family)] ***************
+skipping: [localhost]
+
+TASK [hardening : Check whether systemd is really running] *********************
+ok: [localhost]
+
+TASK [hardening : Remember whether service management through systemd is possible] ***
+ok: [localhost]
+
+TASK [hardening : Install the automatic-update package] ************************
+changed: [localhost]
+
+TASK [hardening : Enable daily unattended security upgrades (Debian family)] ***
+skipping: [localhost]
+
+TASK [hardening : Check that dnf-automatic's config exists (RedHat family)] ****
+ok: [localhost]
+
+TASK [hardening : Restrict dnf-automatic to security updates] ******************
+changed: [localhost]
+
+TASK [hardening : Make dnf-automatic install (not just download) updates] ******
+changed: [localhost]
+
+TASK [hardening : Enable the update timer(s)] **********************************
+skipping: [localhost] => (item=dnf-automatic.timer) 
+skipping: [localhost]
+
+TASK [hardening : Install chrony] **********************************************
+changed: [localhost]
+
+TASK [hardening : Enable and start chrony (systemd only)] **********************
+skipping: [localhost]
+
+TASK [hardening : Make sure the sysctl drop-in directory exists] ***************
+changed: [localhost]
+
+TASK [hardening : Install the sysctl hardening drop-in] ************************
+changed: [localhost]
+
+TASK [hardening : Look for the sshd binary] ************************************
+ok: [localhost]
+
+TASK [hardening : Refuse to cut off the account Ansible logs in with] **********
+ok: [localhost]
+
+TASK [hardening : Make sure the sshd drop-in directory exists] *****************
+changed: [localhost]
+
+TASK [hardening : Install the sshd hardening drop-in (validated with sshd -t)] ***
+changed: [localhost]
+
+TASK [hardening : Run pending handlers now] ************************************
+
+RUNNING HANDLER [hardening : Apply sysctl settings] ****************************
+skipping: [localhost]
+
+RUNNING HANDLER [hardening : Reload sshd] **************************************
+skipping: [localhost]
+
+TASK [hardening : Read the effective sshd configuration] ***********************
+ok: [localhost]
+
+TASK [hardening : Verify the effective sshd settings] **************************
+ok: [localhost]
+
+TASK [hardening : Write the login banner] **************************************
+skipping: [localhost]
+
+TASK [hardening : Remove legacy clear-text server packages] ********************
+ok: [localhost]
+
+TASK [hardening : Check which sensitive files exist] ***************************
+ok: [localhost] => (item=/etc/crontab)
+ok: [localhost] => (item=/etc/ssh/sshd_config)
+
+TASK [hardening : Restrict their permissions] **********************************
+changed: [localhost] => (item=/etc/crontab)
+ok: [localhost] => (item=/etc/ssh/sshd_config)
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=34   changed=16   unreachable=0    failed=0    skipped=15   rescued=0    ignored=0   
+
+PASS: run 1 succeeded
+
+==== Run 2: idempotency (must report changed=0) ====
+$ ansible-playbook -i tests/inventory.ini site.yml
+
+PLAY [Harden the host and deploy the health check] *****************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [health_check : Stop early on an operating system this role was not written for] ***
+ok: [localhost]
+
+TASK [health_check : Load OS-family specific package names] ********************
+ok: [localhost]
+
+TASK [health_check : Refresh the apt package index (Debian family)] ************
+skipping: [localhost]
+
+TASK [health_check : Check whether systemd is really running] ******************
+ok: [localhost]
+
+TASK [health_check : Decide how to schedule the check] *************************
+ok: [localhost]
+
+TASK [health_check : Install what the script needs (ps, gzip, curl where applicable)] ***
+ok: [localhost]
+
+TASK [health_check : Install the health script] ********************************
+ok: [localhost]
+
+TASK [health_check : Create the documentation directory] ***********************
+ok: [localhost]
+
+TASK [health_check : Install the script documentation] *************************
+ok: [localhost]
+
+TASK [health_check : Check the webhook URL looks like an http(s) URL without quotes or spaces] ***
+skipping: [localhost]
+
+TASK [health_check : Write the webhook environment file] ***********************
+skipping: [localhost]
+
+TASK [health_check : Install the service and timer units] **********************
+skipping: [localhost] => (item=system-health.service) 
+skipping: [localhost] => (item=system-health.timer) 
+skipping: [localhost]
+
+TASK [health_check : Create the drop-in directory] *****************************
+skipping: [localhost]
+
+TASK [health_check : Install the thresholds drop-in] ***************************
+skipping: [localhost]
+
+TASK [health_check : Remove the cron fallback entry] ***************************
+skipping: [localhost]
+
+TASK [health_check : Apply unit changes now] ***********************************
+skipping: [localhost]
+
+TASK [health_check : Enable and start the timer] *******************************
+skipping: [localhost]
+
+TASK [health_check : Install the cron daemon] **********************************
+ok: [localhost]
+
+TASK [health_check : Create the log directory] *********************************
+ok: [localhost]
+
+TASK [health_check : Install the cron entry] ***********************************
+ok: [localhost]
+
+TASK [health_check : Run the health script once] *******************************
+ok: [localhost]
+
+TASK [health_check : Show the result] ******************************************
+ok: [localhost] => {
+    "msg": "system_health.sh exit code 1 (0 healthy, 1 warning, 2 critical)"
+}
+
+TASK [hardening : Stop early on an operating system this role was not written for] ***
+ok: [localhost]
+
+TASK [hardening : Load OS-family specific names] *******************************
+ok: [localhost]
+
+TASK [hardening : Refresh the apt package index (Debian family)] ***************
+skipping: [localhost]
+
+TASK [hardening : Check whether systemd is really running] *********************
+ok: [localhost]
+
+TASK [hardening : Remember whether service management through systemd is possible] ***
+ok: [localhost]
+
+TASK [hardening : Install the automatic-update package] ************************
+ok: [localhost]
+
+TASK [hardening : Enable daily unattended security upgrades (Debian family)] ***
+skipping: [localhost]
+
+TASK [hardening : Check that dnf-automatic's config exists (RedHat family)] ****
+ok: [localhost]
+
+TASK [hardening : Restrict dnf-automatic to security updates] ******************
+ok: [localhost]
+
+TASK [hardening : Make dnf-automatic install (not just download) updates] ******
+ok: [localhost]
+
+TASK [hardening : Enable the update timer(s)] **********************************
+skipping: [localhost] => (item=dnf-automatic.timer) 
+skipping: [localhost]
+
+TASK [hardening : Install chrony] **********************************************
+ok: [localhost]
+
+TASK [hardening : Enable and start chrony (systemd only)] **********************
+skipping: [localhost]
+
+TASK [hardening : Make sure the sysctl drop-in directory exists] ***************
+ok: [localhost]
+
+TASK [hardening : Install the sysctl hardening drop-in] ************************
+ok: [localhost]
+
+TASK [hardening : Look for the sshd binary] ************************************
+ok: [localhost]
+
+TASK [hardening : Refuse to cut off the account Ansible logs in with] **********
+ok: [localhost]
+
+TASK [hardening : Make sure the sshd drop-in directory exists] *****************
+ok: [localhost]
+
+TASK [hardening : Install the sshd hardening drop-in (validated with sshd -t)] ***
+ok: [localhost]
+
+TASK [hardening : Run pending handlers now] ************************************
+
+TASK [hardening : Read the effective sshd configuration] ***********************
+ok: [localhost]
+
+TASK [hardening : Verify the effective sshd settings] **************************
+ok: [localhost]
+
+TASK [hardening : Write the login banner] **************************************
+skipping: [localhost]
+
+TASK [hardening : Remove legacy clear-text server packages] ********************
+ok: [localhost]
+
+TASK [hardening : Check which sensitive files exist] ***************************
+ok: [localhost] => (item=/etc/crontab)
+ok: [localhost] => (item=/etc/ssh/sshd_config)
+
+TASK [hardening : Restrict their permissions] **********************************
+ok: [localhost] => (item=/etc/crontab)
+ok: [localhost] => (item=/etc/ssh/sshd_config)
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=34   changed=0    unreachable=0    failed=0    skipped=13   rescued=0    ignored=0   
+
+IDEMPOTENCY run2: changed=0 failed=0 rc=0
+PASS: second run changed=0
+
+==== Resulting state ====
+-rw-r--r-- 1 root root   697 Dec 12 12:28 /etc/cron.d/system-health
+-rw------- 1 root root   451 Jan 30  2023 /etc/crontab
+-rw------- 1 root root  3808 Oct 29 20:03 /etc/ssh/sshd_config
+-rw------- 1 root root   588 Dec 12 12:28 /etc/ssh/sshd_config.d/00-hardening.conf
+-rw-r--r-- 1 root root  2256 Dec 12 12:28 /etc/sysctl.d/90-hardening.conf
+-rwxr-xr-x 1 root root 32699 Dec 12 12:28 /usr/local/bin/system_health.sh
+
+/var/log/system_health:
+total 0
+--- /etc/ssh/sshd_config.d/00-hardening.conf
+# Ansible managed
+# sshd hardening drop-in. sshd uses the FIRST value it sees for a keyword and
+# the main sshd_config includes /etc/ssh/sshd_config.d/*.conf at the top, so
+# the "00-" name makes these values win over later defaults.
+
+# Direct root login is a known-user brute-force target and is unaudited.
+PermitRootLogin no
+
+# Keys cannot be guessed over the network; passwords can.
+PasswordAuthentication no
+
+# X11 forwarding is rarely needed on servers and widens the attack surface.
+X11Forwarding no
+
+# Fewer password/key attempts per connection slows brute-forcing.
+MaxAuthTries 3
+--- effective sshd settings (sshd -T)
+maxauthtries 3
+permitrootlogin no
+passwordauthentication no
+x11forwarding no
+--- /etc/sysctl.d/90-hardening.conf (first 14 lines)
+# Ansible managed
+# Kernel network and information-leak hardening. Edit the role variable
+# hardening_sysctl_settings, not this file.
+#
+# net.ipv4.ip_forward is intentionally NOT set here: Docker needs it.
+
+# Drop packets whose source address could not be reached via the interface they arrived on (anti-spoofing). Use 2 (loose) with asymmetric routing.
+net.ipv4.conf.all.rp_filter = 1
+
+# Same as above for interfaces created later (e.g. Docker bridges).
+net.ipv4.conf.default.rp_filter = 1
+
+# Refuse source-routed packets, which let a sender choose the path and bypass filters.
+net.ipv4.conf.all.accept_source_route = 0
+--- ip_forward is not set by the drop-in:
+1
+--- /etc/cron.d/system-health
+# Ansible managed
+# Cron fallback for hosts where systemd is not the init system: run the health
+# check every 5 minutes. Use this OR the systemd timer, never both.
+# The webhook URL (if any) is read from /etc/default/system-health (root, 0600)
+# so it never appears on a command line or in this file.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# m   h dom mon dow user  command
+*/5   * *   *   *   root  set -a; [ -r /etc/default/system-health ] && . /etc/default/system-health; set +a; /usr/local/bin/system_health.sh --quiet --compress --log-file /var/log/system_health/health_log.txt --cpu 90 --cpu-crit 95 --mem 85 --mem-crit 95 --disk 80 --disk-crit 90
+--- dnf automatic.conf [commands] keys
+upgrade_type = security
+apply_updates = yes
+PASS: no /etc/default/system-health when no webhook URL is given
+PASS: /etc/crontab is 0600
+
+==== Health script: run the installed copy as cron would (report + exit code) ====
+=== system health | 2026-12-12T12:29:06Z | host=9b6653dc2954 | status=WARNING ===
+CPU      : 0.9% busy over 1s, 8 cores  [warn>90% crit>95%]
+Memory   : 43.9% used, 8837 MiB available of 15758 MiB  [warn>85% crit>95%]
+Load avg : 0.88 1.25 1.11 (1/5/15 min, 5 min compared)  [warn>8.00 crit>16.00]
+Disks    : (warn>80% crit>90%)
+  /repo                    ext4      68%  239666 of 375734 MiB used  (/dev/nvme0n1p3)
+  /etc/hosts               ext4      82%  79542 of 103100 MiB used  (/dev/nvme0n1p2)
+Top 5 processes by memory:
+  PID        %MEM   RSS(MiB)  COMMAND
+  1744        0.0        4.1  bash /usr/local/bin/system_health.sh --log-file /var/log/system_health/health_log.txt
+  1767        0.0        3.5  awk -v n=5 -v max=100 $1 ~ /^[0-9]+$/ && cnt < n { cmd = $4 for (i = 5; i <= NF; i++) cmd = cmd "...
+  1           0.0        3.3  bash /repo/ansible/tests/converge-in-container.sh
+  1765        0.0        2.6  bash /usr/local/bin/system_health.sh --log-file /var/log/system_health/health_log.txt
+  1768        0.0        2.5  ps -eo pid=,rss=,pmem=,args= --sort=-rss -ww
+[WARNING] Disk usage on /etc/hosts is 82%, above warning threshold 80%
+system_health.sh exit code: 1
+PASS: health script executed (0/1/2 are valid results)
+-rw-r----- 1 root root 1152 Dec 12 12:29 /var/log/system_health/health_log.txt
+
+==== Webhook URL: provided via environment, written 0600, never printed (--diff on) ====
+$ HEALTH_WEBHOOK_URL=<fake discord url> ansible-playbook -i tests/inventory.ini site.yml --diff
+TASK [health_check : Check the webhook URL looks like an http(s) URL without quotes or spaces] ***
+TASK [health_check : Write the webhook environment file] ***********************
+localhost                  : ok=36   changed=1    unreachable=0    failed=0    skipped=11   rescued=0    ignored=0   
+PASS: run with webhook succeeded
+PASS: secret not present anywhere in the output (no_log + diff: false)
+PASS: env file is 0600 root
+--- /etc/default/system-health with the value masked:
+# Managed by Ansible (role: health_check). Local changes will be overwritten.
+HEALTH_WEBHOOK_URL='https://discord.com/api/webhooks/000000/<masked>'
+$ (again) ansible-playbook -i tests/inventory.ini site.yml
+IDEMPOTENCY run4 (with webhook): changed=0
+PASS: re-run with webhook changed=0
+
+==== sshd -t validation: a bad value must be rejected and the file left untouched ====
+$ ansible-playbook -i tests/inventory.ini site.yml --tags ssh -e hardening_ssh_max_auth_tries=bogus
+[ERROR]: Task failed: Module failed: failed to validate
+fatal: [localhost]: FAILED! => {"changed": false, "checksum": "15432a07425e91f97bc13937ed9b9226fc96b210", "exit_status": 255, "msg": "failed to validate", "stderr": "/root/.ansible/tmp/ansible-tmp-1797078583.0801306-2991-146693593505292/.source.conf line 16: MaxAuthTries integer value invalid.\r\n", "stderr_lines": ["/root/.ansible/tmp/ansible-tmp-1797078583.0801306-2991-146693593505292/.source.conf line 16: MaxAuthTries integer value invalid."], "stdout": "", "stdout_lines": []}
+PASS: playbook failed on the invalid sshd value
+PASS: existing drop-in unchanged after the failed validation
+
+==== Summary ====
+ALL CHECKS PASSED on Amazon Linux 2023.12.20261209
+
+exit code: 0

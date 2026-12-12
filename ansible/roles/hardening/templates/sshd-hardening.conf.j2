@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# sshd hardening drop-in. sshd uses the FIRST value it sees for a keyword and
+# the main sshd_config includes /etc/ssh/sshd_config.d/*.conf at the top, so
+# the "00-" name makes these values win over later defaults.
+
+# Direct root login is a known-user brute-force target and is unaudited.
+PermitRootLogin {{ hardening_ssh_permit_root_login }}
+
+# Keys cannot be guessed over the network; passwords can.
+PasswordAuthentication {{ hardening_ssh_password_authentication }}
+
+# X11 forwarding is rarely needed on servers and widens the attack surface.
+X11Forwarding {{ hardening_ssh_x11_forwarding }}
+
+# Fewer password/key attempts per connection slows brute-forcing.
+MaxAuthTries {{ hardening_ssh_max_auth_tries }}
+{% if hardening_login_banner_enabled | bool %}
+
+# Legal notice shown before login (hardening_login_banner_enabled).
+Banner /etc/issue.net
+{% endif %}

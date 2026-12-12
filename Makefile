@@ -5,7 +5,7 @@ GO_IMAGE ?= golang:1.26.12-alpine
 VERSION  ?= dev
 
 .DEFAULT_GOAL := help
-.PHONY: help test lint up down build monitoring-up alerts-test k8s-up k8s-down k8s-validate k8s-demo
+.PHONY: help test lint up down build monitoring-up alerts-test k8s-up k8s-down ansible-test k8s-validate k8s-demo
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -35,6 +35,9 @@ alerts-test: ## Validate Prometheus config/rules and run the alert unit tests
 
 k8s-up: ## Create the kind cluster, install Traefik + metrics-server, deploy the app (about 4 min)
 	k8s/scripts/kind-up.sh
+
+ansible-test: ## Lint and converge the Ansible roles in throw-away containers (needs Docker)
+	ansible/tests/run-tests.sh
 
 k8s-validate: ## Render, schema-check and lint the manifests; check the live cluster
 	k8s/scripts/validate.sh

@@ -1,0 +1,9 @@
+$ ansible-lint (v25.12.2, profile production, in ansible-test-tools:2.19.15-25.12.2)
+ansible-lint 25.12.2 using ansible-core:2.19.15 ansible-compat:26.11.1 ruamel-yaml:0.19.1 ruamel-yaml-clib:0.2.15
+/usr/local/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  from cryptography.hazmat.primitives.asymmetric.dsa import (
+WARNING  Skipped installing collection dependencies due to running in offline mode.
+
+Passed: 0 failure(s), 0 warning(s) in 25 files processed of 25 encountered. Profile 'production' was required, and it passed.
+
+exit code: 0

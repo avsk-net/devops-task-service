@@ -1,0 +1,11 @@
+---
+# Debian and Ubuntu (apt).
+hardening_auto_update_packages: [unattended-upgrades]
+# Debian/Ubuntu already ship an "-security origin only" policy in
+# 50unattended-upgrades; 20auto-upgrades is the switch that turns it on.
+hardening_apt_periodic_file: /etc/apt/apt.conf.d/20auto-upgrades
+hardening_auto_update_timers: [apt-daily.timer, apt-daily-upgrade.timer]
+hardening_time_sync_package: chrony
+hardening_time_sync_service: chrony
+hardening_sshd_service: ssh
+hardening_legacy_packages: [telnetd, rsh-server, ypserv, tftpd-hpa]
