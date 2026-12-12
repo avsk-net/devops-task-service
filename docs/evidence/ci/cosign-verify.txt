@@ -1,0 +1,6 @@
+# Verify the Cosign keyless signature of the image published by release.yml
+$ cosign verify ghcr.io/avsk-net/devops-task-service@sha256:e9bf8e1e09f8f0ee1f7f799c9eb7d233fa4e603efc99b11162691c07160b010d --certificate-identity-regexp '^https://github.com/avsk-net/devops-task-service/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+[{"critical":{"identity":{"docker-reference":"ghcr.io/avsk-net/devops-task-service@sha256:e9bf8e1e09f8f0ee1f7f799c9eb7d233fa4e603efc99b11162691c07160b010d"},"image":{"docker-manifest-digest":"sha256:e9bf8e1e09f8f0ee1f7f799c9eb7d233fa4e603efc99b11162691c07160b010d"},"type":
+
+exit code: 0 (signature verified, certificate identity = this repository's GitHub Actions workflow)
