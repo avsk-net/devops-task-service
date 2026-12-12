@@ -5,7 +5,7 @@ GO_IMAGE ?= golang:1.26.12-alpine
 VERSION  ?= dev
 
 .DEFAULT_GOAL := help
-.PHONY: help test lint up down build
+.PHONY: help test lint up down build monitoring-up alerts-test
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -23,5 +23,15 @@ build: ## Build the image locally
 up: ## Start the app on http://localhost:8080
 	docker compose up -d --build
 
+MON = -f docker-compose.yml -f docker-compose.monitoring.yml
+PROM_IMAGE ?= prom/prometheus:v3.17.0
+
+monitoring-up: ## Start the app plus Prometheus, Grafana, Loki, Alloy, node-exporter, cAdvisor (needs .env)
+	docker compose $(MON) up -d --build
+
+alerts-test: ## Validate Prometheus config/rules and run the alert unit tests
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" $(PROM_IMAGE) check config /etc/prometheus/prometheus.yml
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" $(PROM_IMAGE) test rules /etc/prometheus/tests/app.test.yml /etc/prometheus/tests/host.test.yml /etc/prometheus/tests/containers.test.yml
+
 down: ## Stop everything (app + monitoring) and remove containers
-	docker compose -f docker-compose.yml -f docker-compose.monitoring.yml down
+	docker compose $(MON) down
