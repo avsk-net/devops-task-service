@@ -184,6 +184,16 @@ jobs:
             /etc/prometheus/tests/host.test.yml \
             /etc/prometheus/tests/containers.test.yml
 
+      - name: Alertmanager config check
+        run: |
+          for f in alertmanager alertmanager-null; do
+            docker run --rm --entrypoint amtool -v "$PWD/observability/alertmanager:/c:ro" \
+              prom/alertmanager:v0.35.1 check-config "/c/${f}.yml"
+          done
+
+      - name: Alertmanager delivers a Discord-format notification (local stand-in receiver)
+        run: observability/scripts/test-alertmanager.sh
+
       - name: compose files are valid (the admin password is required, not defaulted)
         run: |
           GRAFANA_ADMIN_PASSWORD=ci-placeholder \
