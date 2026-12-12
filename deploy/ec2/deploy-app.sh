@@ -18,6 +18,16 @@
 # `previous` is always a known-good image.
 set -euo pipefail
 
+# Host-specific settings (environment name, region, log group) are written by
+# Terraform user-data. SSM Run Command starts a clean shell, so read them here.
+ENV_FILE="${DEPLOY_ENV_FILE:-/etc/default/app-deploy}"
+if [[ -r "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$ENV_FILE"
+  set +a
+fi
+
 STATE_DIR="${DEPLOY_STATE_DIR:-/var/lib/app-deploy}"
 CONTAINER="${APP_CONTAINER:-app}"
 HOST_PORT="${APP_HOST_PORT:-80}"
