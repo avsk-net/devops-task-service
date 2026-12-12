@@ -1,0 +1,29 @@
+$ docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v3.17.0 check config /etc/prometheus/prometheus.yml
+Checking /etc/prometheus/prometheus.yml
+  SUCCESS: 3 rule files found
+ SUCCESS: /etc/prometheus/prometheus.yml is valid prometheus config file syntax
+
+Checking /etc/prometheus/rules/app.yml
+  SUCCESS: 3 rules found
+
+Checking /etc/prometheus/rules/containers.yml
+  SUCCESS: 2 rules found
+
+Checking /etc/prometheus/rules/host.yml
+  SUCCESS: 2 rules found
+
+
+exit code: 0
+
+$ docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v3.17.0 check rules /etc/prometheus/rules/app.yml /etc/prometheus/rules/host.yml /etc/prometheus/rules/containers.yml
+Checking /etc/prometheus/rules/app.yml
+  SUCCESS: 3 rules found
+
+Checking /etc/prometheus/rules/host.yml
+  SUCCESS: 2 rules found
+
+Checking /etc/prometheus/rules/containers.yml
+  SUCCESS: 2 rules found
+
+
+exit code: 0

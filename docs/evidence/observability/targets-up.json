@@ -1,0 +1,50 @@
+$ docker compose -f docker-compose.yml -f docker-compose.monitoring.yml exec -T prometheus wget -qO- http://localhost:9090/api/v1/targets?state=active  # trimmed to job/instance/health/scrapeUrl/lastError
+{
+  "status": "success",
+  "activeTargets": [
+    {
+      "job": "alloy",
+      "instance": "alloy:12345",
+      "health": "up",
+      "scrapeUrl": "http://alloy:12345/metrics",
+      "lastError": ""
+    },
+    {
+      "job": "app",
+      "instance": "app:8080",
+      "health": "up",
+      "scrapeUrl": "http://app:8080/metrics",
+      "lastError": ""
+    },
+    {
+      "job": "cadvisor",
+      "instance": "cadvisor:8080",
+      "health": "up",
+      "scrapeUrl": "http://cadvisor:8080/metrics",
+      "lastError": ""
+    },
+    {
+      "job": "loki",
+      "instance": "loki:3100",
+      "health": "up",
+      "scrapeUrl": "http://loki:3100/metrics",
+      "lastError": ""
+    },
+    {
+      "job": "node-exporter",
+      "instance": "node-exporter:9100",
+      "health": "up",
+      "scrapeUrl": "http://node-exporter:9100/metrics",
+      "lastError": ""
+    },
+    {
+      "job": "prometheus",
+      "instance": "localhost:9090",
+      "health": "up",
+      "scrapeUrl": "http://localhost:9090/metrics",
+      "lastError": ""
+    }
+  ]
+}
+
+exit code: 0

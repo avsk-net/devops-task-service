@@ -1,0 +1,11 @@
+$ docker compose -f docker-compose.yml -f docker-compose.monitoring.yml exec -T prometheus wget -S ... http://docker-socket-proxy:2375/<path>  # run from another container on the monitoring network
+POST /containers/create (expect 403)
+  -> HTTP/1.0 403 Forbidden
+GET /images/json (expect 403)
+  -> HTTP/1.0 403 Forbidden
+GET /volumes (expect 403)
+  -> HTTP/1.0 403 Forbidden
+GET /containers/json (expect 200)
+  -> HTTP/1.1 200 OK
+
+exit code: 0
