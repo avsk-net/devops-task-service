@@ -31,7 +31,13 @@ need() {
 }
 
 # Print a command, then run it (so the saved evidence shows what was executed).
-run() { printf '\n$ %s\n' "$*"; "$@"; }
+run() {
+  local a
+  printf '\n$'
+  for a in "$@"; do if [[ $a == *[' {}[]"$']* ]]; then printf " '%s'" "$a"; else printf ' %s' "$a"; fi; done
+  printf '\n'
+  "$@"
+}
 
 # ---------------------------------------------------------------------------
 # Request-loop load generator: bash + curl only.
@@ -57,9 +63,10 @@ _worker() { # <logfile> <stopfile>
   done
 }
 
-load_start() { # sets LOAD_DIR, LOAD_T0
+load_start() { # sets LOAD_DIR, LOAD_T0; workers stop if the script exits early
   LOAD_DIR=$(mktemp -d)
   LOAD_T0=$EPOCHREALTIME
+  trap 'touch "$LOAD_DIR/stop" 2>/dev/null || true' EXIT
   : >"$LOAD_DIR/events"
   local i
   for i in $(seq "$LOAD_WORKERS"); do
@@ -69,7 +76,7 @@ load_start() { # sets LOAD_DIR, LOAD_T0
 
 load_event() { echo "$EPOCHREALTIME $*" >>"$LOAD_DIR/events"; }
 
-load_stop() { touch "$LOAD_DIR/stop"; wait; }
+load_stop() { touch "$LOAD_DIR/stop"; wait; trap - EXIT; }
 
 # Summarise the request log: totals, per status code, per version, the moment
 # the served version changes, and a per-second timeline.
