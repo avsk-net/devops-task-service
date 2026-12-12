@@ -1,0 +1,84 @@
+# Unit tests for rules/host.yml (see app.test.yml for the notation).
+rule_files:
+  - ../rules/host.yml
+
+evaluation_interval: 15s
+
+tests:
+  # --- HostDiskUsageHigh ---------------------------------------------------
+  - name: HostDiskUsageHigh fires at 85% used for 15 minutes
+    interval: 1m
+    input_series:
+      # 100 GB filesystem with 15 GB available => 85% used.
+      - series: 'node_filesystem_size_bytes{instance="node-exporter:9100", mountpoint="/", fstype="ext4"}'
+        values: '100e9x60'
+      - series: 'node_filesystem_avail_bytes{instance="node-exporter:9100", mountpoint="/", fstype="ext4"}'
+        values: '15e9x60'
+      # A tmpfs that is 99% full must be ignored by the fstype filter.
+      - series: 'node_filesystem_size_bytes{instance="node-exporter:9100", mountpoint="/run", fstype="tmpfs"}'
+        values: '1e9x60'
+      - series: 'node_filesystem_avail_bytes{instance="node-exporter:9100", mountpoint="/run", fstype="tmpfs"}'
+        values: '1e7x60'
+    alert_rule_test:
+      - eval_time: 10m # over threshold but `for: 15m` not elapsed
+        alertname: HostDiskUsageHigh
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HostDiskUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: "node-exporter:9100"
+              mountpoint: /
+              fstype: ext4
+            exp_annotations:
+              summary: "Disk / is 85% full"
+              description: "Filesystem / (ext4) is above 80% used. Check `docker system df`, old images and the size of the prometheus/loki volumes (retention settings)."
+              dashboard: "/d/host-overview"
+
+  - name: HostDiskUsageHigh stays quiet at 79% used
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{instance="node-exporter:9100", mountpoint="/", fstype="ext4"}'
+        values: '100e9x60'
+      - series: 'node_filesystem_avail_bytes{instance="node-exporter:9100", mountpoint="/", fstype="ext4"}'
+        values: '21e9x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: HostDiskUsageHigh
+        exp_alerts: []
+
+  # --- HostHighCpu ---------------------------------------------------------
+  - name: HostHighCpu fires at 90% busy for 15 minutes
+    interval: 15s
+    input_series:
+      # Two cores, each idle 10% of the time (0.1 s idle per second => +1.5 per 15s).
+      - series: 'node_cpu_seconds_total{instance="node-exporter:9100", cpu="0", mode="idle"}'
+        values: '0+1.5x300'
+      - series: 'node_cpu_seconds_total{instance="node-exporter:9100", cpu="1", mode="idle"}'
+        values: '0+1.5x300'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostHighCpu
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HostHighCpu
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Host CPU above 85% for 15 minutes"
+              description: "Average CPU utilisation is 90%. Find the heaviest container on the Containers dashboard."
+              dashboard: "/d/host-overview"
+
+  - name: HostHighCpu stays quiet at 50% busy
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{instance="node-exporter:9100", cpu="0", mode="idle"}'
+        values: '0+7.5x300'
+      - series: 'node_cpu_seconds_total{instance="node-exporter:9100", cpu="1", mode="idle"}'
+        values: '0+7.5x300'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HostHighCpu
+        exp_alerts: []
