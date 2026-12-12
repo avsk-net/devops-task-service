@@ -23,3 +23,14 @@ datasources:
     editable: false
     jsonData:
       maxLines: 1000
+
+  # Lets Grafana > Alerting show what Alertmanager is holding (active alerts,
+  # silences) next to the dashboards.
+  - name: Alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    editable: false
+    jsonData:
+      implementation: prometheus
