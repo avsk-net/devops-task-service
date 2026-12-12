@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# Cron fallback for hosts where systemd is not the init system: run the health
+# check every 5 minutes. Use this OR the systemd timer, never both.
+# The webhook URL (if any) is read from {{ health_check_env_file }} (root, 0600)
+# so it never appears on a command line or in this file.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# m   h dom mon dow user  command
+*/5   * *   *   *   root  set -a; [ -r {{ health_check_env_file }} ] && . {{ health_check_env_file }}; set +a; {{ health_check_install_path }} --quiet --compress --log-file {{ health_check_log_file }} {{ health_check_threshold_args }}

@@ -1,0 +1,4 @@
+---
+# procps: ps (top-process list); curl: webhook; gzip: rotated-log compression.
+health_check_packages: [procps, curl, gzip]
+health_check_cron_package: cron

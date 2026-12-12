@@ -1,0 +1,7 @@
+---
+# The flags passed to system_health.sh, built once so the systemd drop-in and
+# the cron line cannot drift apart.
+health_check_threshold_args: >-
+  --cpu {{ health_check_cpu_warn }} --cpu-crit {{ health_check_cpu_crit }}
+  --mem {{ health_check_mem_warn }} --mem-crit {{ health_check_mem_crit }}
+  --disk {{ health_check_disk_warn }} --disk-crit {{ health_check_disk_crit }}

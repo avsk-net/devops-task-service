@@ -1,0 +1,6 @@
+---
+# procps-ng: ps; gzip: rotated-log compression. curl is NOT listed on purpose:
+# Amazon Linux 2023 ships "curl-minimal", which provides /usr/bin/curl, and
+# installing the full "curl" package would conflict with it.
+health_check_packages: [procps-ng, gzip]
+health_check_cron_package: cronie

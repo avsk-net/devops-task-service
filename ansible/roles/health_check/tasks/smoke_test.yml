@@ -1,0 +1,18 @@
+---
+# Run the installed script once. --no-log so the test run does not add a line
+# to the production log, --quiet so nothing noisy is printed. The script's exit
+# codes 0 (healthy), 1 (warning) and 2 (critical) are all valid RESULTS; only
+# 64/69/73 or a crash mean the script itself does not work here.
+- name: Run the health script once
+  ansible.builtin.command: "{{ health_check_install_path }} --no-log --quiet"
+  register: health_check_smoke
+  changed_when: false
+  failed_when: health_check_smoke.rc not in [0, 1, 2]
+  # It only reads /proc, df and ps, so it is safe to run in check mode too,
+  # but on a fresh host the script is not installed yet in that mode.
+  when: not ansible_check_mode
+
+- name: Show the result
+  ansible.builtin.debug:
+    msg: "system_health.sh exit code {{ health_check_smoke.rc }} (0 healthy, 1 warning, 2 critical)"
+  when: not ansible_check_mode

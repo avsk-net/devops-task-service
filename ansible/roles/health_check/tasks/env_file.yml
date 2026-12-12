@@ -1,0 +1,35 @@
+---
+# /etc/default/system-health holds the webhook URL, which is a credential
+# (anyone with it can post to the channel). Therefore:
+#   * written only if a URL was provided at run time (never from the repo);
+#   * root:root 0600; systemd reads it as root, cron sources it as root;
+#   * no_log + diff: false so it is not printed, not even with --diff.
+# If you later stop providing the URL, the existing file is left alone; delete
+# it by hand to disable alerts.
+
+- name: Check the webhook URL looks like an http(s) URL without quotes or spaces
+  ansible.builtin.assert:
+    that:
+      - health_check_webhook_url is match('^https?://[^\s\x27"]+$')
+    fail_msg: health_check_webhook_url is not a plain http(s) URL (value hidden on purpose).
+    quiet: true
+  when: health_check_webhook_url | length > 0
+  no_log: true
+
+# Single quotes make the same file valid for systemd's EnvironmentFile= and
+# for `. file` in the cron command, even if the URL contains & or ?.
+- name: Write the webhook environment file
+  ansible.builtin.copy:
+    dest: "{{ health_check_env_file }}"
+    content: |
+      # Managed by Ansible (role: health_check). Local changes will be overwritten.
+      HEALTH_WEBHOOK_URL='{{ health_check_webhook_url }}'
+      {% if health_check_webhook_type | length > 0 %}
+      HEALTH_WEBHOOK_TYPE='{{ health_check_webhook_type }}'
+      {% endif %}
+    owner: root
+    group: root
+    mode: "0600"
+  when: health_check_webhook_url | length > 0
+  no_log: true
+  diff: false

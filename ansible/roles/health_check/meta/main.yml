@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  author: devops-task-service
+  description: Deploy scripts/system_health.sh with a systemd timer (or a cron fallback).
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Amazon Linux
+      versions: ["2023"]
+    - name: Debian
+      versions: ["bookworm"]
+    - name: Ubuntu
+      versions: ["jammy", "noble"]
+dependencies: []

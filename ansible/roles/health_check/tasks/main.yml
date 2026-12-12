@@ -1,0 +1,93 @@
+---
+# health_check role: install scripts/system_health.sh and schedule it every
+# 5 minutes with a systemd timer, or with cron when systemd is not the init.
+
+- name: Stop early on an operating system this role was not written for
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['Debian', 'RedHat']
+    fail_msg: "Unsupported os_family '{{ ansible_facts['os_family'] }}'."
+    quiet: true
+
+- name: Load OS-family specific package names
+  ansible.builtin.include_vars: "{{ ansible_facts['os_family'] }}.yml"
+  tags: [always]
+
+# dnf refreshes its metadata by itself; apt needs the index refreshed before
+# installing. cache_valid_time limits it to once an hour so a second run does
+# not report a change. (update_cache/cache_valid_time exist only on the apt
+# module, which is why this is not a parameter of the generic package task.)
+- name: Refresh the apt package index (Debian family)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+  tags: [always]
+
+# systemd is the init system only on a real host/VM. In a plain container
+# PID 1 is not systemd, which is also where the cron path gets tested.
+# ansible_service_mgr alone can say "systemd" when the package is merely
+# installed (/sbin/init -> systemd), so also require /run/systemd/system, which
+# exists only when systemd actually booted the machine (sd_booted()).
+- name: Check whether systemd is really running
+  ansible.builtin.stat:
+    path: /run/systemd/system
+  register: health_check_run_systemd
+  tags: [always]
+
+- name: Decide how to schedule the check
+  ansible.builtin.set_fact:
+    health_check_use_systemd: >-
+      {{ ansible_facts['service_mgr'] == 'systemd' and health_check_run_systemd.stat.isdir | default(false) }}
+  tags: [always]
+
+- name: Install what the script needs (ps, gzip, curl where applicable)
+  ansible.builtin.package:
+    name: "{{ health_check_packages }}"
+    state: present
+
+- name: Install the health script
+  ansible.builtin.copy:
+    src: "{{ health_check_repo_scripts_dir }}/system_health.sh"
+    dest: "{{ health_check_install_path }}"
+    owner: root
+    group: root
+    # Executable for all, writable only by root: anyone may run a read-only
+    # check, only root may change what cron/systemd will execute.
+    mode: "0755"
+
+# The packaged unit points its Documentation= line here.
+- name: Create the documentation directory
+  ansible.builtin.file:
+    path: "{{ health_check_doc_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the script documentation
+  ansible.builtin.copy:
+    src: "{{ health_check_repo_scripts_dir }}/README.md"
+    dest: "{{ health_check_doc_dir }}/README.md"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure webhook alerting (only when a URL was provided)
+  ansible.builtin.import_tasks: env_file.yml
+  tags: [webhook]
+
+- name: Schedule with a systemd timer
+  ansible.builtin.import_tasks: systemd.yml
+  when: health_check_use_systemd | bool
+  tags: [systemd]
+
+- name: Schedule with cron (systemd is not the init system)
+  ansible.builtin.import_tasks: cron.yml
+  when: not (health_check_use_systemd | bool)
+  tags: [cron]
+
+- name: Run the script once to prove it works on this host
+  ansible.builtin.import_tasks: smoke_test.yml
+  when: health_check_smoke_test | bool
+  tags: [smoke]

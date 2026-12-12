@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# Drop-in for system-health.service: same command as the packaged unit, plus
+# the thresholds from the Ansible variables health_check_*_warn / _crit.
+[Service]
+# An empty ExecStart= clears the packaged command; a oneshot unit may then
+# define exactly one new one.
+ExecStart=
+ExecStart={{ health_check_install_path }} --log-file {{ health_check_log_file }} {{ health_check_threshold_args }}

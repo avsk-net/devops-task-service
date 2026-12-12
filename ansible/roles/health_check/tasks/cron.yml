@@ -1,0 +1,28 @@
+---
+# cron fallback, equivalent to scripts/cron.example. Used where systemd is not
+# PID 1 (old init systems, minimal containers, and our container tests).
+
+- name: Install the cron daemon
+  ansible.builtin.package:
+    name: "{{ health_check_cron_package }}"
+    state: present
+
+# Under cron the script runs as root, so root owns the log directory. 0750:
+# the log lists process command lines, so it is not world-readable.
+- name: Create the log directory
+  ansible.builtin.file:
+    path: "{{ health_check_log_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+# /etc/cron.d needs root-owned, not group/world-writable files, and on Debian
+# a name without dots ("system-health" qualifies).
+- name: Install the cron entry
+  ansible.builtin.template:
+    src: system-health.cron.j2
+    dest: /etc/cron.d/system-health
+    owner: root
+    group: root
+    mode: "0644"

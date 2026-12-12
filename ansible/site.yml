@@ -1,0 +1,22 @@
+---
+# site.yml - basic hardening + health-check deployment.
+#
+# Always dry-run first:   ansible-playbook -i <inventory> site.yml --check --diff
+# Run one half only:      --tags hardening   or   --tags health
+#
+# Works on Amazon Linux 2023 (dnf) and Debian/Ubuntu (apt); the roles pick the
+# right packages and service names from ansible_os_family.
+- name: Harden the host and deploy the health check
+  hosts: all
+  # Almost every task writes under /etc or installs a package, so the whole
+  # play escalates to root instead of juggling become per task. A host that is
+  # already root (containers) can override with -e ansible_become=false.
+  become: true
+  roles:
+    # health_check first: it installs packages (cron) that bring files such as
+    # /etc/crontab, which hardening then tightens. The other order would leave
+    # that file for the NEXT run and break idempotency.
+    - role: health_check
+      tags: [health]
+    - role: hardening
+      tags: [hardening]

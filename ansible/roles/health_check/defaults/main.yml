@@ -1,0 +1,41 @@
+---
+# Defaults for the health_check role.
+
+# --- Where the files come from (this repository) ----------------------------------
+# playbook_dir is the ansible/ directory, so ../scripts is the repo's scripts/.
+# The role installs the very same files the scripts/ README documents, so there
+# is one source of truth.
+health_check_repo_scripts_dir: "{{ playbook_dir }}/../scripts"
+
+# --- Where they are installed -----------------------------------------------------
+health_check_install_path: /usr/local/bin/system_health.sh
+health_check_doc_dir: /usr/local/share/doc/system-health
+# NOTE: under systemd the unit's LogsDirectory=system_health creates and owns
+# /var/log/system_health itself (DynamicUser), so this role never creates or
+# chmods it there. The variable is used for the cron fallback and ExecStart.
+health_check_log_dir: /var/log/system_health
+# Log rotation is done by the script itself (1 MiB, 5 generations): no
+# logrotate configuration is installed or needed.
+health_check_log_file: "{{ health_check_log_dir }}/health_log.txt"
+
+# --- Thresholds (percent). Defaults equal the script's own defaults. ---------------
+# A value above *_warn is a warning (exit 1), above *_crit critical (exit 2).
+health_check_cpu_warn: 90
+health_check_cpu_crit: 95
+health_check_mem_warn: 85
+health_check_mem_crit: 95
+health_check_disk_warn: 80
+health_check_disk_crit: 90
+
+# --- Optional webhook alerting -----------------------------------------------------
+# NEVER put the URL in the repository. Provide it at run time, either:
+#   * export HEALTH_WEBHOOK_URL=... on the machine running Ansible (default), or
+#   * set health_check_webhook_url in an Ansible Vault encrypted vars file.
+# When empty, /etc/default/system-health is not written and no alerts are sent.
+health_check_webhook_url: "{{ lookup('ansible.builtin.env', 'HEALTH_WEBHOOK_URL') }}"
+# slack | discord | auto (empty = let the script detect it from the URL).
+health_check_webhook_type: "{{ lookup('ansible.builtin.env', 'HEALTH_WEBHOOK_TYPE') }}"
+health_check_env_file: /etc/default/system-health
+
+# --- Run the script once after deploying, to prove it works on this host ----------
+health_check_smoke_test: true
