@@ -1,0 +1,34 @@
+# Helm values for the Traefik ingress controller on kind.
+# Chart traefik/traefik 43.1.0 (Traefik v3.8.0), pinned in k8s/scripts/kind-up.sh.
+#
+# kind has no cloud load balancer, so Traefik is exposed as a NodePort and the
+# kind cluster config maps host ports onto those NodePorts.
+service:
+  spec:
+    type: NodePort
+ports:
+  web:
+    nodePort: 30080      # host 18088 -> here (k8s/kind/cluster.yaml)
+  websecure:
+    nodePort: 30443      # host 18443 -> here (no certificate configured: Traefik
+                         # serves its built-in self-signed cert; TLS is out of scope locally)
+# One replica is enough locally. In production run >= 2 (see k8s/README.md).
+deployment:
+  replicas: 1
+# The dashboard/API are not needed and not exposed.
+ingressRoute:
+  dashboard:
+    enabled: false
+# Keep the footprint small.
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 128Mi}
+# Reads standard networking.k8s.io/v1 Ingress objects (our manifest is portable)
+# and registers the "traefik" IngressClass the Ingress refers to.
+providers:
+  kubernetesIngress:
+    enabled: true
+  kubernetesCRD:
+    enabled: false
+accessLog:
+  enabled: false
