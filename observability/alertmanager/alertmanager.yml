@@ -1,0 +1,36 @@
+# Alertmanager: routes alerts fired by Prometheus to Discord.
+# Used when a webhook is configured (see README: DISCORD_WEBHOOK_FILE).
+# Without one, alertmanager-null.yml is used so the stack still runs.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: discord
+  # One message per (alert, severity) instead of one per series: a 3-container
+  # memory problem is one notification, not three.
+  group_by: [alertname, severity]
+  # Wait a little for related alerts to join the first notification.
+  group_wait: 30s
+  # Gap between notifications about new members of an already-notified group.
+  group_interval: 5m
+  # Re-remind about something still firing: warnings are tickets (4h is plenty),
+  # criticals are pages (hourly until someone acts).
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: discord
+      repeat_interval: 1h
+
+receivers:
+  - name: discord
+    discord_configs:
+      # The URL is a credential. It is read from a file mounted as a Docker
+      # secret, so it is neither in the repository nor in `docker inspect`.
+      - webhook_url_file: /run/secrets/discord_webhook
+        send_resolved: true # also say when it is over
+
+inhibit_rules:
+  # If the app is down, the error-rate and latency alerts are consequences, not
+  # separate problems: send only the AppDown page.
+  - source_matchers: [alertname="AppDown"]
+    target_matchers: [alertname=~"HighErrorRate|HighLatencyP99"]

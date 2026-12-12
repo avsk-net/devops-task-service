@@ -1,0 +1,6 @@
+# Fallback used when no Discord webhook is configured: alerts are still
+# grouped and visible in the Alertmanager API/Grafana, just not delivered.
+route:
+  receiver: "null"
+receivers:
+  - name: "null"
