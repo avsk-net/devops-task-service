@@ -107,6 +107,17 @@ jobs:
           printf 'Checking: %s\n' "${files[@]}"
           docker run --rm -v "$PWD:/mnt" -w /mnt "$SHELLCHECK_IMAGE" -x "${files[@]}"
 
+  scripts-test:
+    name: Shell script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: system_health.sh test suite
+        run: scripts/tests/test_system_health.sh
+
   workflow-lint:
     name: Workflow lint (actionlint)
     runs-on: ubuntu-latest
