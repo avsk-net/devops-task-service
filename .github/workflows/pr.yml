@@ -220,6 +220,35 @@ jobs:
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must be MAJOR.MINOR.PATCH, got '$v'"; exit 1; }
           echo "VERSION=$v"
 
+  kubernetes:
+    name: Kubernetes manifests (kustomize, kubeconform, Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
+      KUBERNETES_VERSION: "1.36.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render both overlays
+        run: |
+          mkdir -p "$RUNNER_TEMP/render"
+          for overlay in staging production; do
+            kubectl kustomize "k8s/overlays/${overlay}" > "$RUNNER_TEMP/render/${overlay}.yaml"
+          done
+
+      - name: Validate against the Kubernetes API schemas (strict)
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/render:/work:ro" "$KUBECONFORM_IMAGE" \
+            -strict -summary -kubernetes-version "$KUBERNETES_VERSION" /work/staging.yaml /work/production.yaml
+
+      - name: Security lint (Trivy config; suppressions are justified in k8s/.trivyignore.yaml)
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/render:/work:ro" -v "$PWD/k8s:/ignore:ro" "$TRIVY_IMAGE" \
+            config --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile /ignore/.trivyignore.yaml /work
+
   workflow-lint:
     name: Workflow lint (actionlint)
     runs-on: ubuntu-latest
