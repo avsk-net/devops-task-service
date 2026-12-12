@@ -1,0 +1,21 @@
+# system-health.timer - runs system-health.service every 5 minutes.
+# Enable with: systemctl enable --now system-health.timer
+[Unit]
+Description=Run the system health check every 5 minutes
+
+[Timer]
+# Wall-clock schedule: :00, :05, :10 ... of every hour.
+OnCalendar=*:0/5
+# If the machine was off or suspended at a scheduled time, run once on the
+# next start instead of silently skipping it.
+Persistent=true
+# Small random jitter so a fleet of servers does not hit the webhook (or a
+# shared monitoring host) in the same second. Kept well below the interval.
+RandomizedDelaySec=15
+# Default accuracy is 1 minute; tighten it so runs stay close to the 5-minute grid.
+AccuracySec=10s
+# Matches the service name by default (system-health.service); stated for clarity.
+Unit=system-health.service
+
+[Install]
+WantedBy=timers.target

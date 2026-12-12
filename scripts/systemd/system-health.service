@@ -1,0 +1,69 @@
+# system-health.service - one health check run (started every 5 minutes by
+# system-health.timer). Install to /etc/systemd/system/.
+[Unit]
+Description=System health check (CPU, memory, disk, load, top processes)
+Documentation=file:///usr/local/share/doc/system-health/README.md
+# The webhook (optional) needs a network; the check itself does not, so this is
+# a soft ordering only.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/system_health.sh --log-file /var/log/system_health/health_log.txt
+
+# Optional config, e.g. HEALTH_WEBHOOK_URL=... and HEALTH_WEBHOOK_TYPE=...
+# The leading "-" makes the file optional. Keep it root:root 0600: it holds a
+# credential. systemd reads it as root, so the unprivileged service user does
+# not need access to the file.
+EnvironmentFile=-/etc/default/system-health
+
+# Exit 1 (warning) and 2 (critical) are valid *results*, not failures of the
+# service. Without this, every warning would leave the unit "failed" and trip
+# any generic "systemd unit failed" alert. A real failure of the script itself
+# (64 usage, 69 missing tool, 73 log not writable, or a crash) still marks the
+# unit failed. If you would rather have systemd flag criticals too, change
+# this to "SuccessExitStatus=1" and the unit will fail on exit 2.
+SuccessExitStatus=1 2
+TimeoutStartSec=60
+
+# --- Identity and log location -------------------------------------------------
+# A throw-away unprivileged user; no root needed to read /proc, df or ps.
+DynamicUser=yes
+# Creates /var/log/system_health owned by that user, writable even with
+# ProtectSystem=strict, and exported as $LOGS_DIRECTORY.
+LogsDirectory=system_health
+LogsDirectoryMode=0750
+UMask=0027
+
+# --- Hardening (check with: systemd-analyze security system-health.service) ----
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# Whole file system read-only except the LogsDirectory above.
+ProtectSystem=strict
+# "read-only" (not "yes"): /home stays visible so a separately mounted /home
+# still shows up in the disk report, but nothing can be written there.
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Deliberately NOT ProtectProc=invisible / ProcSubset=pid: the check must see
+# every process to rank them by memory, and read /proc/stat and /proc/meminfo.
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+# Be a good neighbour on a busy production box.
+Nice=10
+IOSchedulingClass=idle
