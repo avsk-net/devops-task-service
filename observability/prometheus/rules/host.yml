@@ -1,0 +1,49 @@
+# Host alerts (node-exporter). They protect the machine every container runs on.
+groups:
+  - name: host
+    rules:
+      - alert: HostDiskUsageHigh
+        # Used space of any real filesystem above 80%.
+        # * 80%: leaves time to act. Docker images, logs and TSDB/Loki data grow
+        #   steadily; at 80% there is usually days of runway, at 95% a full disk
+        #   breaks everything at once (databases, Docker, log writes).
+        # * avail (not free): `avail` excludes the root-reserved blocks, so it
+        #   is the space unprivileged processes can really use.
+        # * for: 15m: disk usage moves slowly; 15 minutes only filters a
+        #   transient spike (e.g. an image pull or build cache that is cleaned
+        #   up right after). Warning severity: it is a ticket, not a page.
+        # * the fstype filter drops virtual filesystems that are always "full"
+        #   or meaningless (tmpfs, overlay, squashfs from snaps, ...).
+        expr: |
+          100 * (
+            1 - node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|devtmpfs|nsfs|fuse.*"}
+              / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|devtmpfs|nsfs|fuse.*"}
+          ) > 80
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} is {{ $value | printf \"%.0f\" }}% full"
+          description: >-
+            Filesystem {{ $labels.mountpoint }} ({{ $labels.fstype }}) is above
+            80% used. Check `docker system df`, old images and the size of the
+            prometheus/loki volumes (retention settings).
+          dashboard: "/d/host-overview"
+
+      - alert: HostHighCpu
+        # CPU busy (100% minus idle) averaged over all cores, above 85%.
+        # * 85%: a host that is regularly >85% busy has no headroom for a
+        #   traffic spike; below that, brief peaks are normal and healthy.
+        # * for: 15m: CPU is bursty (builds, image pulls, GC). Only sustained
+        #   saturation is actionable, so we wait 15 minutes. Warning severity.
+        expr: |
+          100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU above 85% for 15 minutes"
+          description: >-
+            Average CPU utilisation is {{ $value | printf "%.0f" }}%. Find the
+            heaviest container on the Containers dashboard.
+          dashboard: "/d/host-overview"
