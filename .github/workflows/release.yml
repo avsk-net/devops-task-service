@@ -1,0 +1,208 @@
+name: Release
+
+# Runs on every push to main: build once, publish, sign, scan, then deploy the
+# exact image that was built to staging. Production is a separate, manually
+# approved promotion of the same image (see promote.yml).
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
+  workflow_dispatch: {}
+
+# Never run two releases at once, and never cancel one half-way through a deploy.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  build:
+    name: Build, publish, sign, scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push to GHCR with the built-in token
+      id-token: write # keyless Cosign signing and AWS OIDC
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Tag scheme: <semver>-<short-sha> is the immutable release tag (what gets
+      # deployed); <short-sha> alone lets you find an image from a commit. The
+      # semantic version comes from the VERSION file, bumped in the PR that
+      # changes behaviour. `latest` is intentionally not published.
+      - name: Compute version and tags
+        id: meta
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION must be MAJOR.MINOR.PATCH, got '$version'"; exit 1
+          fi
+          sha7="${GITHUB_SHA::7}"
+          {
+            echo "version=${version}"
+            echo "sha7=${sha7}"
+            echo "tag=${version}-${sha7}"
+            echo "ghcr=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---- optional AWS leg: enabled with the AWS_DEPLOY_ENABLED repo variable ----
+      - name: Configure AWS credentials (GitHub OIDC, no stored keys)
+        if: vars.AWS_DEPLOY_ENABLED == 'true'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: release-${{ github.run_id }}
+
+      - name: Log in to ECR
+        id: ecr
+        if: vars.AWS_DEPLOY_ENABLED == 'true'
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          REPOSITORY: ${{ vars.ECR_REPOSITORY || 'devops-task' }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          registry="${account}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "$registry"
+          echo "image=${registry}/${REPOSITORY}" >> "$GITHUB_OUTPUT"
+          # ECR tags are immutable. If this commit was already published (a
+          # re-run of the workflow), do not try to push the same tag again.
+          if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids "imageTag=${TAG}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::ECR already has ${TAG}; skipping the ECR push"
+          fi
+
+      - name: Assemble the list of tags to push
+        id: tags
+        env:
+          GHCR: ${{ steps.meta.outputs.ghcr }}
+          ECR: ${{ steps.ecr.outputs.image }}
+          ECR_EXISTS: ${{ steps.ecr.outputs.exists }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SHA7: ${{ steps.meta.outputs.sha7 }}
+        run: |
+          {
+            echo "list<<EOF"
+            echo "${GHCR}:${TAG}"
+            echo "${GHCR}:${SHA7}"
+            if [ -n "$ECR" ] && [ "$ECR_EXISTS" != true ]; then
+              echo "${ECR}:${TAG}"
+              echo "${ECR}:${SHA7}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push (linux/amd64 + linux/arm64)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.meta.outputs.created }}
+          # Layer cache shared across runs in the GitHub Actions cache backend.
+          cache-from: type=gha,scope=release
+          cache-to: type=gha,scope=release,mode=max
+          # Supply-chain metadata attached to the image index.
+          provenance: mode=max
+          sbom: true
+
+      - name: Scan the published image (fail on CRITICAL)
+        env:
+          IMAGE: ${{ steps.meta.outputs.ghcr }}@${{ steps.push.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "$TRIVY_IMAGE" \
+            image --severity CRITICAL --exit-code 1 --no-progress "$IMAGE"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Keyless signing: the signature is bound to this workflow's OIDC identity
+      # and recorded in the public transparency log. Sign the digest, never a tag.
+      - name: Sign the image (Cosign, keyless)
+        env:
+          GHCR: ${{ steps.meta.outputs.ghcr }}
+          ECR: ${{ steps.ecr.outputs.image }}
+          ECR_EXISTS: ${{ steps.ecr.outputs.exists }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes "${GHCR}@${DIGEST}"
+          if [ -n "$ECR" ] && [ "$ECR_EXISTS" != true ]; then cosign sign --yes "${ECR}@${DIGEST}"; fi
+
+      - name: Export the SBOM
+        env:
+          IMAGE: ${{ steps.meta.outputs.ghcr }}@${{ steps.push.outputs.digest }}
+        run: docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}' > sbom.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.json
+
+      - name: Summary
+        env:
+          GHCR: ${{ steps.meta.outputs.ghcr }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Published image"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Image | \`${GHCR}:${TAG}\` |"
+            echo "| Digest | \`${DIGEST}\` |"
+            echo "| Platforms | linux/amd64, linux/arm64 |"
+            echo
+            echo "Verify the signature:"
+            echo '```'
+            echo "cosign verify ${GHCR}@${DIGEST} \\"
+            echo "  --certificate-identity-regexp '^https://github.com/${GITHUB_REPOSITORY}/' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: build
+    # Skipped (not failed) until the AWS side exists and the variable is set.
+    if: vars.AWS_DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      image_tag: ${{ needs.build.outputs.tag }}

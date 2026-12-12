@@ -1,0 +1,26 @@
+name: Promote to production
+
+# Manual promotion of an image that is already built, signed and running in
+# staging. Nothing is rebuilt: production runs byte-for-byte what staging ran.
+# The `production` GitHub environment should require a reviewer (see README).
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "ECR tag to promote, e.g. 1.0.0-a1b2c3d"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    if: vars.AWS_DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      image_tag: ${{ inputs.image_tag }}
