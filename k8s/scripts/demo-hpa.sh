@@ -9,6 +9,7 @@
 # (-qps 0) for 90s, aimed at the Service from a separate namespace, so it
 # exercises Service load balancing and the pods' CPU, not the ingress.
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=common.sh
 source "$(dirname "$0")/common.sh"
 need kubectl
 

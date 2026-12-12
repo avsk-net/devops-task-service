@@ -7,6 +7,7 @@
 #
 # Prerequisite: k8s/scripts/kind-up.sh (cluster running with image 1.0.0 deployed).
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=common.sh
 source "$(dirname "$0")/common.sh"
 need kubectl curl awk
 
@@ -31,16 +32,16 @@ under_load() { # <title> <command...>
 
 update() {
   echo "### Zero-downtime rolling update 1.0.0 -> 1.1.0"
-  run "${K[@]}" get deploy/$DEPLOY -o wide
-  run "${K[@]}" rollout history deployment/$DEPLOY
+  run "${K[@]}" get deploy/"$DEPLOY" -o wide
+  run "${K[@]}" rollout history deployment/"$DEPLOY"
   run "${K[@]}" get pods -o wide
   roll() {
-    run "${K[@]}" set image deployment/$DEPLOY "$CONTAINER=$IMAGE:1.1.0"
+    run "${K[@]}" set image deployment/"$DEPLOY" "$CONTAINER=$IMAGE:1.1.0"
     # Record why, for `rollout history`. Done right AFTER the image change: the
     # controller stamps the annotation onto the NEW ReplicaSet only. (Annotating
     # before would overwrite the cause shown for the revision being replaced.)
-    run "${K[@]}" annotate deployment/$DEPLOY kubernetes.io/change-cause="upgrade to image 1.1.0" --overwrite
-    run "${K[@]}" rollout status deployment/$DEPLOY --timeout=180s
+    run "${K[@]}" annotate deployment/"$DEPLOY" kubernetes.io/change-cause="upgrade to image 1.1.0" --overwrite
+    run "${K[@]}" rollout status deployment/"$DEPLOY" --timeout=180s
   }
   under_load "rolling update 1.0.0 -> 1.1.0" roll
   run "${K[@]}" get pods -o wide
@@ -49,15 +50,15 @@ update() {
 
 rollback() {
   echo "### Rollback with kubectl rollout undo"
-  run "${K[@]}" rollout history deployment/$DEPLOY
+  run "${K[@]}" rollout history deployment/"$DEPLOY"
   undo() {
-    run "${K[@]}" rollout undo deployment/$DEPLOY
-    run "${K[@]}" rollout status deployment/$DEPLOY --timeout=180s
+    run "${K[@]}" rollout undo deployment/"$DEPLOY"
+    run "${K[@]}" rollout status deployment/"$DEPLOY" --timeout=180s
   }
   under_load "rollback (rollout undo) 1.1.0 -> 1.0.0" undo
-  run "${K[@]}" rollout history deployment/$DEPLOY
+  run "${K[@]}" rollout history deployment/"$DEPLOY"
   run "${K[@]}" get pods -o wide
-  run "${K[@]}" get deploy/$DEPLOY -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+  run "${K[@]}" get deploy/"$DEPLOY" -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 }
 
 if [ -n "${EVIDENCE_DIR:-}" ]; then

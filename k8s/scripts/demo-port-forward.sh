@@ -6,6 +6,7 @@
 #   k8s/scripts/demo-port-forward.sh
 #   EVIDENCE_DIR=docs/evidence/kubernetes k8s/scripts/demo-port-forward.sh
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=common.sh
 source "$(dirname "$0")/common.sh"
 need kubectl curl
 
