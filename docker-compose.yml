@@ -1,0 +1,47 @@
+# Local runtime for the app. Observability is layered on top via
+# docker-compose.monitoring.yml (see README).
+name: devops-task
+
+services:
+  app:
+    image: ${APP_IMAGE:-devops-task-service:local}
+    build:
+      context: .
+      args:
+        VERSION: ${APP_VERSION:-dev}
+    ports:
+      - "${APP_PORT:-8080}:8080" # host port overridable if 8080 is taken
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_ENV: ${APP_ENV:-local}
+      # Demo-only switch that exposes GET /debug/error (used for the
+      # error-spike walkthrough). Off unless explicitly enabled.
+      ENABLE_FAULT_INJECTION: ${ENABLE_FAULT_INJECTION:-false}
+    healthcheck:
+      # Distroless has no curl/wget, so the binary probes itself.
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    stop_grace_period: 15s # > SHUTDOWN_TIMEOUT (10s) so draining can finish
+    # Runtime hardening: the app needs no privileges and writes no files.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+          pids: 100
+        reservations:
+          cpus: "0.10"
+          memory: 32M
+    networks: [edge]
+
+networks:
+  edge: {}
