@@ -1,0 +1,76 @@
+# Unit tests for rules/containers.yml (see app.test.yml for the notation).
+rule_files:
+  - ../rules/containers.yml
+
+evaluation_interval: 15s
+
+tests:
+  # --- ContainerMemoryNearLimit -------------------------------------------
+  - name: ContainerMemoryNearLimit fires at 94% of a 128 MiB limit
+    interval: 15s
+    input_series:
+      # 128 MiB limit = 134217728 bytes; working set 120 MiB = 125829120 (93.75%).
+      - series: 'container_spec_memory_limit_bytes{name="devops-task-app-1", container_label_com_docker_compose_service="app"}'
+        values: '134217728x200'
+      - series: 'container_memory_working_set_bytes{name="devops-task-app-1", container_label_com_docker_compose_service="app"}'
+        values: '125829120x200'
+      # A container WITHOUT a limit (cAdvisor reports 0) must never alert,
+      # however much memory it uses.
+      - series: 'container_spec_memory_limit_bytes{name="devops-task-nolimit-1", container_label_com_docker_compose_service="nolimit"}'
+        values: '0x200'
+      - series: 'container_memory_working_set_bytes{name="devops-task-nolimit-1", container_label_com_docker_compose_service="nolimit"}'
+        values: '9e9x200'
+    alert_rule_test:
+      - eval_time: 3m # over threshold but `for: 5m` not elapsed
+        alertname: ContainerMemoryNearLimit
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ContainerMemoryNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: devops-task-app-1
+              container_label_com_docker_compose_service: app
+            exp_annotations:
+              summary: "Container devops-task-app-1 uses over 90% of its memory limit"
+              description: "devops-task-app-1 is at 93.75% of its memory limit. It will be OOM-killed if it reaches 100%. See the Containers dashboard (memory vs limit)."
+              dashboard: "/d/containers-overview"
+
+  - name: ContainerMemoryNearLimit stays quiet at 70% of the limit
+    interval: 15s
+    input_series:
+      - series: 'container_spec_memory_limit_bytes{name="devops-task-app-1"}'
+        values: '134217728x200'
+      - series: 'container_memory_working_set_bytes{name="devops-task-app-1"}'
+        values: '94000000x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ContainerMemoryNearLimit
+        exp_alerts: []
+
+  # --- MonitoringTargetDown ------------------------------------------------
+  - name: MonitoringTargetDown fires for a down exporter, not for the app
+    interval: 15s
+    input_series:
+      - series: 'up{job="cadvisor", instance="cadvisor:8080"}'
+        values: '1x20 0x80'
+      - series: 'up{job="node-exporter", instance="node-exporter:9100"}'
+        values: '1x100'
+      # The app being down is AppDown's business, not this alert's.
+      - series: 'up{job="app", instance="app:8080"}'
+        values: '0x100'
+    alert_rule_test:
+      - eval_time: 8m # cadvisor down for 3 minutes: still pending
+        alertname: MonitoringTargetDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: MonitoringTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: cadvisor
+              instance: "cadvisor:8080"
+            exp_annotations:
+              summary: "Monitoring target cadvisor is down"
+              description: "Scrape target cadvisor (cadvisor:8080) has been unreachable for 5 minutes; related dashboards and alerts are blind."
+              dashboard: "/d/containers-overview"

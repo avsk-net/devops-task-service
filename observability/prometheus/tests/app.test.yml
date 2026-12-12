@@ -1,0 +1,154 @@
+# Unit tests for rules/app.yml.  Run with:
+#   docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" \
+#     prom/prometheus:<version> test rules /etc/prometheus/tests/app.test.yml
+#
+# Notation: `a+bxN` = start at a, add b, N times (a counter growing by b per
+# sample). Sample interval is 15s, so 20 samples = 5 minutes.
+# Each test case feeds synthetic series and asserts which alerts are FIRING at
+# a given time (pending alerts are not returned by promtool; absence of an
+# alert at an early time therefore proves the `for:` delay or the threshold).
+rule_files:
+  - ../rules/app.yml
+
+evaluation_interval: 15s
+
+tests:
+  # --- AppDown -------------------------------------------------------------
+  - name: AppDown fires after 1 minute of failed scrapes
+    interval: 15s
+    input_series:
+      # healthy for 5 minutes (20 samples), then down.
+      - series: 'up{job="app", instance="app:8080"}'
+        values: '1x20 0x40'
+    alert_rule_test:
+      - eval_time: 5m30s # down for only 30s: still pending
+        alertname: AppDown
+        exp_alerts: []
+      - eval_time: 7m # down for 2 minutes: firing
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: app
+              instance: "app:8080"
+            exp_annotations:
+              summary: "App instance app:8080 is down"
+              description: 'Prometheus could not scrape app:8080 for 1 minute. Check `docker compose ps`, the container logs in Grafana (Loki, {service="app"}) and the Containers dashboard (OOM kill?).'
+              dashboard: "/d/app-overview"
+
+  - name: AppDown does not fire on a single failed scrape
+    interval: 15s
+    input_series:
+      - series: 'up{job="app", instance="app:8080"}'
+        values: '1x20 0 1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AppDown
+        exp_alerts: []
+
+  # --- HighErrorRate -------------------------------------------------------
+  - name: HighErrorRate fires on a sustained 6% 5xx ratio, probes excluded
+    interval: 15s
+    input_series:
+      # 10 req/s of user traffic (150 per sample).
+      - series: 'http_requests_total{job="app", method="GET", route="/", status="200"}'
+        values: '0+141x200'
+      # From minute 10 on, 9 of every 150 requests (6%) are 5xx.
+      - series: 'http_requests_total{job="app", method="GET", route="/debug/error", status="500"}'
+        values: '0+0x40 9+9x160'
+      - series: 'http_request_errors_total{job="app", method="GET", route="/debug/error"}'
+        values: '0+0x40 9+9x160'
+      # Health probes: 10 req/s, always 200. If they were counted, the ratio
+      # would be diluted to ~3% and the alert would never fire.
+      - series: 'http_requests_total{job="app", method="GET", route="/health", status="200"}'
+        values: '0+150x200'
+    alert_rule_test:
+      - eval_time: 9m # before the incident
+        alertname: HighErrorRate
+        exp_alerts: []
+      - eval_time: 13m # ratio still ramping up (3 of 5 window minutes) -> below 5%
+        alertname: HighErrorRate
+        exp_alerts: []
+      - eval_time: 25m # sustained well past the 2m `for:`
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "More than 5% of requests fail with 5xx"
+              description: '6% of requests returned 5xx over the last 5 minutes. Open the Application dashboard, then query Loki: {service="app", level="error"} | path="/debug/error" (adapt path).'
+              dashboard: "/d/app-overview"
+
+  - name: HighErrorRate stays quiet at a 2% 5xx ratio
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="app", method="GET", route="/", status="200"}'
+        values: '0+147x200'
+      - series: 'http_requests_total{job="app", method="GET", route="/debug/error", status="500"}'
+        values: '0+3x200'
+      - series: 'http_request_errors_total{job="app", method="GET", route="/debug/error"}'
+        values: '0+3x200'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: HighErrorRate ignores a 100% error ratio below the traffic floor
+    interval: 15s
+    input_series:
+      # 1 request every 30s (0.033 req/s < 0.05 req/s floor), all failing.
+      - series: 'http_requests_total{job="app", method="GET", route="/debug/error", status="500"}'
+        values: '0+0.5x200'
+      - series: 'http_request_errors_total{job="app", method="GET", route="/debug/error"}'
+        values: '0+0.5x200'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  # --- HighLatencyP99 ------------------------------------------------------
+  - name: HighLatencyP99 fires when 10% of requests are slower than 1s
+    interval: 15s
+    input_series:
+      # 100 requests per sample (6.7 req/s): 90 fast (<=250ms), 10 slower than 1s.
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="0.25"}'
+        values: '0+90x200'
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="0.5"}'
+        values: '0+90x200'
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="1"}'
+        values: '0+90x200'
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="+Inf"}'
+        values: '0+100x200'
+      - series: 'http_requests_total{job="app", method="GET", route="/", status="200"}'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 8m # condition true, but `for: 10m` has not elapsed yet
+        alertname: HighLatencyP99
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HighLatencyP99
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "p99 request latency above 500ms"
+              description: 'p99 latency is 1s over the last 5 minutes (normal: a few milliseconds). Check the latency panel by route and the Containers dashboard for CPU throttling.'
+              dashboard: "/d/app-overview"
+
+  - name: HighLatencyP99 stays quiet when all requests are fast
+    interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="0.25"}'
+        values: '0+100x200'
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="0.5"}'
+        values: '0+100x200'
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="1"}'
+        values: '0+100x200'
+      - series: 'http_request_duration_seconds_bucket{job="app", method="GET", route="/", le="+Inf"}'
+        values: '0+100x200'
+      - series: 'http_requests_total{job="app", method="GET", route="/", status="200"}'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HighLatencyP99
+        exp_alerts: []
