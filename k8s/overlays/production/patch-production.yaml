@@ -1,0 +1,29 @@
+# Production-only differences from base.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-task-service
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: app
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: devops-task-service
+spec:
+  minReplicas: 3
+  maxReplicas: 10
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: devops-task-service
+spec:
+  minAvailable: 2               # with 3+ replicas, one pod may be disrupted at a time

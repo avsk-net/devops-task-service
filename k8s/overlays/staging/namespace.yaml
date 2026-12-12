@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: devops-task-staging
+  labels:
+    # Pod Security Admission: the API server REJECTS any pod in this namespace
+    # that is not compliant with the "restricted" profile (non-root, no
+    # privilege escalation, capabilities dropped, seccomp set). Our pods are.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
