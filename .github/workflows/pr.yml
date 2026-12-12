@@ -118,6 +118,17 @@ jobs:
       - name: system_health.sh test suite
         run: scripts/tests/test_system_health.sh
 
+  deploy-script-test:
+    name: EC2 deploy script test (deploy + rollback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: deploy, failed deploy with automatic rollback, manual rollback
+        run: deploy/ec2/test-deploy.sh
+
   workflow-lint:
     name: Workflow lint (actionlint)
     runs-on: ubuntu-latest
