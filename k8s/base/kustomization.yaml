@@ -1,0 +1,29 @@
+# Environment-neutral resources (no namespace, no host-specific values).
+# Overlays under ../overlays add the namespace, sizing and image tag.
+# NOT listed on purpose: ../secret.example.yaml - the Secret never lives in git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+labels:
+  - includeSelectors: false      # never touch selectors: they are immutable once deployed
+    pairs:
+      app.kubernetes.io/name: devops-task-service
+      app.kubernetes.io/part-of: devops-task
+      app.kubernetes.io/managed-by: kustomize
+# Generates the ConfigMap "app-config-<hash>" and rewrites the reference in the
+# Deployment. Changing a value changes the hash, which changes the pod template,
+# which triggers a normal rolling update: config changes roll out (and roll
+# back) exactly like image changes. A hand-written ConfigMap would not restart pods.
+configMapGenerator:
+  - name: app-config
+    literals:
+      - PORT=8080
+      - LOG_LEVEL=info
+      - APP_ENV=base                # overridden per overlay
+      - SHUTDOWN_TIMEOUT=10s        # the app's drain budget; see terminationGracePeriodSeconds

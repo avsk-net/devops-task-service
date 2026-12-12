@@ -1,0 +1,38 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: devops-task-service
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: devops-task-service
+  minReplicas: 2          # matches the availability baseline (PDB + rollout need >= 2)
+  maxReplicas: 6          # cost/blast-radius cap; raise it deliberately
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          # Utilization = CPU used / CPU *request* (50m), averaged over pods, so
+          # the request in deployment.yaml is what makes this work: without it
+          # the HPA reports <unknown>. 70% leaves ~30% headroom for traffic that
+          # arrives while new pods start (~10-15s), while avoiding the waste and
+          # flapping of a very low target.
+          averageUtilization: 70
+  # Scale up quickly, scale down slowly, to avoid oscillation.
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0     # react immediately to load
+      policies:
+        - type: Pods
+          value: 2                      # add at most 2 pods ...
+          periodSeconds: 30             # ... per 30s
+    scaleDown:
+      stabilizationWindowSeconds: 300   # the default, written out: use the highest
+                                        # recommendation of the last 5 min before shrinking
+      policies:
+        - type: Pods
+          value: 1                      # remove at most 1 pod ...
+          periodSeconds: 60             # ... per minute

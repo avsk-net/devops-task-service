@@ -1,0 +1,140 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-task-service
+  annotations:
+    # Shown by `kubectl rollout history`. It is copied into each new revision,
+    # so set it BEFORE changing the image (see k8s/scripts/demo-rollout.sh).
+    kubernetes.io/change-cause: "initial deployment, image 1.0.0"
+spec:
+  # Two replicas so one pod can be replaced or lost while the other serves.
+  # The HPA (hpa.yaml) takes over from here; its minReplicas is also 2.
+  # Note: re-running `kubectl apply` resets the count to this value and the HPA
+  # then corrects it again within ~15s. Harmless here; in GitOps setups the
+  # field is usually omitted so the HPA is the only owner.
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: devops-task-service
+  # --- rollout safety -------------------------------------------------------
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1          # start one extra new pod first ...
+      maxUnavailable: 0    # ... and never remove an old pod until a new one is Ready
+  minReadySeconds: 5       # a new pod must stay Ready 5s before it counts as available
+                           # (catches pods that pass the probe once, then crash)
+  revisionHistoryLimit: 10 # keep 10 old ReplicaSets so `rollout undo` has targets
+  progressDeadlineSeconds: 120  # no progress for 2 min => rollout marked failed
+                                # (old pods keep serving; nothing is rolled back automatically)
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: devops-task-service
+    spec:
+      serviceAccountName: devops-task-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # do not inject a *_SERVICE_HOST env var per Service
+      # Time Kubernetes waits after SIGTERM before SIGKILL. Budget:
+      #   preStop sleep (5s) + the app's own drain (SHUTDOWN_TIMEOUT=10s) = 15s,
+      # doubled to 30s (also the Kubernetes default, written out on purpose).
+      # The preStop time counts against this same budget.
+      terminationGracePeriodSeconds: 30
+      # --- pod-level security ---------------------------------------------
+      securityContext:
+        runAsNonRoot: true          # kubelet refuses to start the container if it would be root
+        runAsUser: 65532            # distroless "nonroot" user (same as the image's USER)
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault      # the container runtime's default syscall filter
+      # Prefer spreading replicas over different nodes so one node failure does
+      # not take both pods. "ScheduleAnyway" = a preference, not a hard rule, so
+      # the single-node kind cluster (and a degraded real cluster) still schedules.
+      # Production adds a zone constraint (overlays/production).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: devops-task-service
+      containers:
+        - name: app
+          # Tag set per environment by the `images:` transformer in each
+          # overlay. Local kind: image loaded with `kind load docker-image`.
+          # EKS: an ECR image, ideally pinned by digest (see k8s/README.md).
+          image: devops-task-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          # Configuration comes from the ConfigMap generated in kustomization.yaml.
+          envFrom:
+            - configMapRef:
+                name: app-config
+          env:
+            # PLACEHOLDER: the demo app does not read API_TOKEN. It only shows
+            # how a sensitive value is wired in. The Secret is created
+            # out-of-band (k8s/scripts/create-secret.sh); `optional: true` lets
+            # the pod start when the Secret does not exist.
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: API_TOKEN
+                  optional: true
+          resources:
+            requests:            # what the scheduler reserves, and the HPA's 100%
+              cpu: 50m
+              memory: 64Mi
+            limits:              # hard ceiling: CPU is throttled, memory over-use is OOM-killed
+              cpu: 250m
+              memory: 128Mi
+          # --- container-level security -----------------------------------
+          securityContext:
+            allowPrivilegeEscalation: false   # no setuid / no_new_privs
+            readOnlyRootFilesystem: true      # the app writes no files, so no volumes are needed
+            capabilities:
+              drop: ["ALL"]                   # it only listens on 8080 (>1024): no capability needed
+          # --- probes (all hit GET /health; the kubelet runs them, so the image needs no curl) ---
+          # startupProbe: allows a slow start of up to 15 x 2s = 30s before
+          # liveness begins, so liveness can stay strict without guessing an
+          # initialDelaySeconds. The Go binary starts in milliseconds; this is
+          # cheap insurance for a slow node or image.
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 15
+            timeoutSeconds: 2
+          # readinessProbe: decides whether this pod is in the Service's
+          # endpoints, i.e. receives traffic. Failure = removed from the Service,
+          # NOT restarted. 2 failures x 5s = out of rotation in ~10s.
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 2
+            timeoutSeconds: 2
+          # livenessProbe: restarts a wedged process. Deliberately slower and more
+          # tolerant than readiness (3 x 10s = 30s) so a CPU-throttled or briefly
+          # slow pod is taken out of rotation first and only restarted if it stays dead.
+          # /health is a shallow check (the app has no dependencies). With a
+          # database you would keep liveness shallow and let readiness (or a
+          # separate /ready) check dependencies.
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 2
+          lifecycle:
+            preStop:
+              # Runs before SIGTERM. Removing the pod from Service endpoints and
+              # from the ingress controller's routing happens concurrently with
+              # pod termination, not before it; without a pause the pod can get
+              # SIGTERM while the ingress still routes to it. Sleeping 5s keeps
+              # serving while that propagates, then SIGTERM triggers the app's
+              # graceful drain. The NATIVE `sleep` action is used because the
+              # distroless image has no shell and no `sleep` binary: an
+              # `exec: ["sleep","5"]` hook would fail (FailedPreStopHook) and
+              # give no delay at all.
+              sleep:
+                seconds: 5

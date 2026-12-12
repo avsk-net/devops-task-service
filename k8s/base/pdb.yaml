@@ -1,0 +1,14 @@
+# Limits VOLUNTARY disruptions (node drain, cluster upgrade, Karpenter/Cluster
+# Autoscaler consolidation): at least 1 pod must stay available, so with 2
+# replicas the eviction API lets one node be drained at a time. It does not
+# apply to involuntary failures (node crash) or to rolling updates (those are
+# governed by maxUnavailable: 0).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: devops-task-service
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: devops-task-service
