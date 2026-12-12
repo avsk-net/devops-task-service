@@ -1,0 +1,163 @@
+### Failed rollout: image tag that does not exist
+
+$ kubectl -n devops-task-staging get deploy/devops-task-service -o wide
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                      SELECTOR
+devops-task-service   2/2     2            2           91s   app          devops-task-service:1.0.0   app.kubernetes.io/name=devops-task-service
+
+$ kubectl -n devops-task-staging get deploy/devops-task-service -o 'jsonpath=progressDeadlineSeconds={.spec.progressDeadlineSeconds} maxSurge={.spec.strategy.rollingUpdate.maxSurge} maxUnavailable={.spec.strategy.rollingUpdate.maxUnavailable}{"\n"}'
+progressDeadlineSeconds=60 maxSurge=1 maxUnavailable=0
+>> request loop started: 4 workers -> http://app.localtest.me:18088/
+
+$ kubectl -n devops-task-staging set image deployment/devops-task-service app=devops-task-service:9.9.9-does-not-exist
+deployment.apps/devops-task-service image updated
+
+$ kubectl -n devops-task-staging annotate deployment/devops-task-service 'kubernetes.io/change-cause=BAD: image tag that does not exist' --overwrite
+deployment.apps/devops-task-service annotated
+
+$ kubectl -n devops-task-staging get pods
+NAME                                   READY   STATUS             RESTARTS   AGE
+devops-task-service-687d75b864-2pjs8   1/1     Running            0          57s
+devops-task-service-687d75b864-wnmxq   1/1     Running            0          64s
+devops-task-service-79756f9568-mpt4s   0/1     ImagePullBackOff   0          20s
+
+$ kubectl -n devops-task-staging get rs
+NAME                             DESIRED   CURRENT   READY   AGE
+devops-task-service-687d75b864   2         2         2       116s
+devops-task-service-79756f9568   1         1         0       20s
+devops-task-service-9bf69f95c    0         0         0       89s
+
+$ kubectl -n devops-task-staging rollout status deployment/devops-task-service --timeout=180s
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+error: deployment "devops-task-service" exceeded its progress deadline
+(rollout status exit code: 1  -> non-zero means the rollout failed; CI/CD would stop here and alert)
+
+$ kubectl -n devops-task-staging get deploy/devops-task-service -o 'jsonpath={range .status.conditions[*]}{.type}={.status} reason={.reason}{"\n"}{end}'
+Available=True reason=MinimumReplicasAvailable
+Progressing=False reason=ProgressDeadlineExceeded
+
+$ kubectl -n devops-task-staging get pods
+NAME                                   READY   STATUS         RESTARTS   AGE
+devops-task-service-687d75b864-2pjs8   1/1     Running        0          98s
+devops-task-service-687d75b864-wnmxq   1/1     Running        0          105s
+devops-task-service-79756f9568-mpt4s   0/1     ErrImagePull   0          61s
+
+$ kubectl -n devops-task-staging get events --field-selector type=Warning --sort-by=.lastTimestamp
+LAST SEEN   TYPE      REASON                         OBJECT                                        MESSAGE
+2m27s       Warning   FailedGetResourceMetric        horizontalpodautoscaler/devops-task-service   failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2m27s       Warning   FailedComputeMetricsReplicas   horizontalpodautoscaler/devops-task-service   invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+87s         Warning   FailedComputeMetricsReplicas   horizontalpodautoscaler/devops-task-service   invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+72s         Warning   FailedGetResourceMetric        horizontalpodautoscaler/devops-task-service   failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+16s         Warning   Failed                         pod/devops-task-service-79756f9568-mpt4s      Failed to pull image "devops-task-service:9.9.9-does-not-exist": failed to pull and unpack image "docker.io/library/devops-task-service:9.9.9-does-not-exist": failed to resolve reference "docker.io/library/devops-task-service:9.9.9-does-not-exist": pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed
+16s         Warning   Failed                         pod/devops-task-service-79756f9568-mpt4s      Error: ErrImagePull
+5s          Warning   Failed                         pod/devops-task-service-79756f9568-mpt4s      Error: ImagePullBackOff
+
+$ kubectl -n devops-task-staging rollout history deployment/devops-task-service
+deployment.apps/devops-task-service 
+REVISION  CHANGE-CAUSE
+2         upgrade to image 1.1.0
+3         initial deployment, image 1.0.0
+4         BAD: image tag that does not exist
+
+
+$ kubectl -n devops-task-staging rollout undo deployment/devops-task-service
+Warning: resource deployments/devops-task-service was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/devops-task-service rolled back
+
+$ kubectl -n devops-task-staging rollout status deployment/devops-task-service --timeout=180s
+deployment "devops-task-service" successfully rolled out
+
+=== Request accounting: bad image rollout, then undo (old pods served throughout) ===
+duration:               72.0s, ~43 requests/s
+total requests:         3076
+  HTTP 200:            3076
+transport errors:       0 (curl exit code != 0)
+non-200 / failed:       0
+responses by version:
+  1.0.0      3076  (first seen t=0.0s, last seen t=71.5s)
+per-second timeline (t = seconds since load start):
+     t   reqs    1.0.0 failed
+     0     44       44      0
+     1     44       44      0
+     2     40       40      0
+     3     44       44      0
+     4     44       44      0
+     5     44       44      0  <-- BAD IMAGE APPLIED
+     6     44       44      0
+     7     44       44      0
+     8     44       44      0
+     9     48       48      0
+    10     44       44      0
+    11     44       44      0
+    12     44       44      0
+    13     44       44      0
+    14     44       44      0
+    15     44       44      0
+    16     44       44      0
+    17     44       44      0
+    18     44       44      0
+    19     44       44      0
+    20     44       44      0
+    21     40       40      0
+    22     44       44      0
+    23     44       44      0
+    24     44       44      0
+    25     40       40      0
+    26     44       44      0
+    27     44       44      0
+    28     44       44      0
+    29     40       40      0
+    30     44       44      0
+    31     40       40      0
+    32     44       44      0
+    33     44       44      0
+    34     40       40      0
+    35     44       44      0
+    36     44       44      0
+    37     40       40      0
+    38     44       44      0
+    39     40       40      0
+    40     44       44      0
+    41     44       44      0
+    42     44       44      0
+    43     40       40      0
+    44     44       44      0
+    45     44       44      0
+    46     40       40      0
+    47     44       44      0
+    48     40       40      0
+    49     44       44      0
+    50     44       44      0
+    51     44       44      0
+    52     40       40      0
+    53     44       44      0
+    54     40       40      0
+    55     44       44      0
+    56     44       44      0
+    57     40       40      0
+    58     44       44      0
+    59     44       44      0
+    60     44       44      0
+    61     40       40      0
+    62     44       44      0
+    63     40       40      0
+    64     44       44      0
+    65     44       44      0  <-- ROLLOUT UNDO
+    66     40       40      0
+    67     44       44      0
+    68     40       40      0
+    69     44       44      0
+    70     44       44      0
+    71     20       20      0
+
+$ kubectl -n devops-task-staging get pods
+NAME                                   READY   STATUS    RESTARTS   AGE
+devops-task-service-687d75b864-2pjs8   1/1     Running   0          104s
+devops-task-service-687d75b864-wnmxq   1/1     Running   0          111s
+
+$ kubectl -n devops-task-staging rollout history deployment/devops-task-service
+deployment.apps/devops-task-service 
+REVISION  CHANGE-CAUSE
+2         upgrade to image 1.1.0
+4         BAD: image tag that does not exist
+5         initial deployment, image 1.0.0
+
