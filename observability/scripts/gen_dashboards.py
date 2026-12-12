@@ -398,7 +398,7 @@ def containers():
                    th=steps((None, GREEN), (90, RED)), minv=0, maxv=100),
         timeseries(i(), "Memory working set (bytes)",
                    "Working set per container (what the OOM killer looks at).",
-                   [target(f'sum by (name) ({mem})', "{{name}}")], "bytes",
+                   [target(f'max by (name) ({mem})', "{{name}}")], "bytes",
                    {"h": 8, "w": 12, "x": 12, "y": 15}, minv=0),
         # CPU --------------------------------------------------------------------
         timeseries(i(), "CPU usage (cores)",
