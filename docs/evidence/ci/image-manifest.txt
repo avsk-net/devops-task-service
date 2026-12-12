@@ -1,0 +1,28 @@
+# Multi-architecture image published by the release workflow (anonymous pull, no login)
+$ docker buildx imagetools inspect ghcr.io/avsk-net/devops-task-service:1.0.0-6554736
+Name:      ghcr.io/avsk-net/devops-task-service:1.0.0-6554736
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:e9bf8e1e09f8f0ee1f7f799c9eb7d233fa4e603efc99b11162691c07160b010d
+           
+Manifests: 
+  Name:        ghcr.io/avsk-net/devops-task-service:1.0.0-6554736@sha256:9d8ca15642e56c236e93c455e5709bd8f69da869f67151af359b1f10406b638f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+               
+  Name:        ghcr.io/avsk-net/devops-task-service:1.0.0-6554736@sha256:652d052cc8a0e7e2bee9c26d0c4e99a619b4d0e7916aabe70cbdb2ea73fadbc2
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64
+               
+  Name:        ghcr.io/avsk-net/devops-task-service:1.0.0-6554736@sha256:c218763102adc02e9dad94ccd876288dd87d6cd94bceeef298a41bb66493e264
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:   attestation-manifest
+    vnd.docker.reference.digest: sha256:9d8ca15642e56c236e93c455e5709bd8f69da869f67151af359b1f10406b638f
+               
+  Name:        ghcr.io/avsk-net/devops-task-service:1.0.0-6554736@sha256:21324515a87b8eaeb86c737aa919e7b5ed606d0a9b11fce2507816eef7e8904f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:   attestation-manifest
+    vnd.docker.reference.digest: sha256:652d052cc8a0e7e2bee9c26d0c4e99a619b4d0e7916aabe70cbdb2ea73fadbc2
