@@ -25,7 +25,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # ---- runtime stage ---------------------------------------------------------
 # distroless/static: no shell, no package manager, CA certs + tzdata only.
 # The :nonroot variant already defaults to uid/gid 65532.
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+# DEMO ONLY: an end-of-life base image with known CRITICAL vulnerabilities
+FROM alpine:3.12
 
 ARG VERSION=dev
 ARG VCS_REF=unknown
