@@ -1,0 +1,27 @@
+#!/bin/bash
+# Bootstrap: install Docker, install the deploy tool, optionally start the app.
+# Runs once as root via cloud-init. Output is in /var/log/cloud-init-output.log.
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+# Host configuration consumed by deploy-app (SSM starts it with a clean env).
+cat >/etc/default/app-deploy <<'CONF'
+APP_ENV=${environment}
+AWS_REGION=${region}
+APP_LOG_GROUP=${log_group_name}
+APP_LOG_LEVEL=${log_level}
+APP_HOST_PORT=${http_port}
+CONF
+chmod 0644 /etc/default/app-deploy
+
+# Deploy tool (source: deploy/ec2/deploy-app.sh in the repository).
+echo '${deploy_script}' | base64 -d >/usr/local/bin/deploy-app
+chmod 0755 /usr/local/bin/deploy-app
+
+%{ if initial_image != "" ~}
+/usr/local/bin/deploy-app deploy '${initial_image}'
+%{ else ~}
+echo "No initial image configured; waiting for the first pipeline deploy."
+%{ endif ~}
