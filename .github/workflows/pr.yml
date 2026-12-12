@@ -197,6 +197,19 @@ jobs:
           python3 observability/scripts/gen_dashboards.py
           git diff --exit-code observability/grafana/dashboards
 
+  version-file:
+    name: VERSION file is valid semver
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must be MAJOR.MINOR.PATCH, got '$v'"; exit 1; }
+          echo "VERSION=$v"
+
   workflow-lint:
     name: Workflow lint (actionlint)
     runs-on: ubuntu-latest
