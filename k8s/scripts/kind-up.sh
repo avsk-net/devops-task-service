@@ -3,6 +3,7 @@
 #   kind cluster -> Traefik ingress -> metrics-server -> app images -> Secret -> app
 # Idempotent: safe to re-run. Requires docker, kind, kubectl, helm and internet access.
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=common.sh
 source "$(dirname "$0")/common.sh"
 need docker kind kubectl helm curl
 

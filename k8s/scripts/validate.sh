@@ -13,6 +13,7 @@
 #
 # Tools run as pinned containers; only Docker and kubectl are needed locally.
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=common.sh
 source "$(dirname "$0")/common.sh"
 need kubectl docker
 
@@ -78,6 +79,7 @@ validate() {
     jsonpath='{range .items[*]}{.metadata.name}{"  API_TOKEN secretKeyRef: "}{.spec.containers[0].env[?(@.name=="API_TOKEN")].valueFrom.secretKeyRef}{"\n"}{end}'
   echo
   echo "Secret metadata only (key names; the value is never read or printed):"
+  # shellcheck disable=SC2016 # a Go template, not a shell expansion
   run kubectl -n "$NS" get secret app-secrets -o go-template='name={{.metadata.name}} type={{.type}} keys={{range $k, $_ := .data}}{{$k}} {{end}}{{"\n"}}'
 
   echo

@@ -6,6 +6,7 @@
 # If APP_API_TOKEN is unset a random value is generated (fine for the demo;
 # the app does not actually use it). The value is never printed.
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=common.sh
 source "$(dirname "$0")/common.sh"
 
 namespace=${1:-$NS}
