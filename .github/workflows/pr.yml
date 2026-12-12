@@ -1,0 +1,161 @@
+name: PR checks
+
+# Everything a change must satisfy before it can merge. Nothing here has access
+# to cloud credentials or registry write permissions.
+on:
+  pull_request:
+    branches: [main]
+
+# A newer push to the same PR supersedes the older run.
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Third-party tools run as digest-pinned containers: reproducible, identical
+  # locally and in CI, and no extra marketplace action in the supply chain.
+  HADOLINT_IMAGE: hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+  SHELLCHECK_IMAGE: koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+  MIN_COVERAGE: "80"
+
+jobs:
+  go:
+    name: Go lint, test, coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+          working-directory: app
+          args: --config=${{ github.workspace }}/.golangci.yml
+
+      - name: Unit tests (race detector + coverage)
+        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+
+      - name: Coverage report and gate
+        run: |
+          go tool cover -func=coverage.out > coverage.txt
+          total="$(awk '/^total:/ {gsub("%","",$3); print $3}' coverage.txt)"
+          {
+            echo "### Test coverage"
+            echo
+            echo "**Total: ${total}%** (gate: ${MIN_COVERAGE}%)"
+            echo
+            echo '```'
+            cat coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          awk -v t="$total" -v m="$MIN_COVERAGE" 'BEGIN { exit !(t+0 >= m+0) }' \
+            || { echo "::error::coverage ${total}% is below ${MIN_COVERAGE}%"; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            app/coverage.out
+            app/coverage.txt
+
+  dockerfile-lint:
+    name: Dockerfile lint (hadolint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold warning - < Dockerfile
+
+  shell-lint:
+    name: Shell lint (shellcheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck all tracked shell scripts
+        run: |
+          mapfile -t files < <(git ls-files '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No shell scripts yet."; exit 0
+          fi
+          printf 'Checking: %s\n' "${files[@]}"
+          docker run --rm -v "$PWD:/mnt" -w /mnt "$SHELLCHECK_IMAGE" -x "${files[@]}"
+
+  workflow-lint:
+    name: Workflow lint (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo" -w /repo "$ACTIONLINT_IMAGE" -color
+
+  image-scan:
+    name: Build image and scan (trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image (amd64, loaded into the local daemon)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: devops-task-service:pr-${{ github.event.pull_request.number }}
+          build-args: VERSION=pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha,scope=pr
+          cache-to: type=gha,scope=pr,mode=max
+
+      - name: Smoke test the built image
+        run: |
+          docker run -d --name smoke -p 18080:8080 devops-task-service:pr-${{ github.event.pull_request.number }}
+          for _ in $(seq 1 15); do
+            curl -fsS http://localhost:18080/health && break
+            sleep 1
+          done
+          curl -fsS http://localhost:18080/ | tee /dev/stderr | grep -q '"status":"running"'
+          docker rm -f smoke
+
+      - name: Trivy report (HIGH and above, informational)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --severity HIGH,CRITICAL --exit-code 0 \
+            devops-task-service:pr-${{ github.event.pull_request.number }}
+
+      - name: Trivy gate - fail on CRITICAL
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --severity CRITICAL --exit-code 1 --no-progress \
+            devops-task-service:pr-${{ github.event.pull_request.number }}
