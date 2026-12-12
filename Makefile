@@ -5,7 +5,7 @@ GO_IMAGE ?= golang:1.26.12-alpine
 VERSION  ?= dev
 
 .DEFAULT_GOAL := help
-.PHONY: help test lint up down build monitoring-up alerts-test
+.PHONY: help test lint up down build monitoring-up alerts-test k8s-up k8s-down k8s-validate k8s-demo
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -32,6 +32,18 @@ monitoring-up: ## Start the app plus Prometheus, Grafana, Loki, Alloy, node-expo
 alerts-test: ## Validate Prometheus config/rules and run the alert unit tests
 	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" $(PROM_IMAGE) check config /etc/prometheus/prometheus.yml
 	docker run --rm --entrypoint promtool -v "$(CURDIR)/observability/prometheus:/etc/prometheus:ro" $(PROM_IMAGE) test rules /etc/prometheus/tests/app.test.yml /etc/prometheus/tests/host.test.yml /etc/prometheus/tests/containers.test.yml
+
+k8s-up: ## Create the kind cluster, install Traefik + metrics-server, deploy the app (about 4 min)
+	k8s/scripts/kind-up.sh
+
+k8s-validate: ## Render, schema-check and lint the manifests; check the live cluster
+	k8s/scripts/validate.sh
+
+k8s-demo: ## Zero-downtime rolling update + rollback with request accounting
+	k8s/scripts/demo-rollout.sh
+
+k8s-down: ## Delete the kind cluster
+	k8s/scripts/kind-down.sh
 
 down: ## Stop everything (app + monitoring) and remove containers
 	docker compose $(MON) down
