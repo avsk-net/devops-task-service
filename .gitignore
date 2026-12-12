@@ -6,7 +6,7 @@
 .terraform/
 *.tfvars
 !*.tfvars.example
-!environments/*.tfvars
+!**/environments/*.tfvars
 crash.log
 
 # build output
