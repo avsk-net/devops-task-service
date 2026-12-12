@@ -21,7 +21,7 @@ captured output that proves it.
 | Release pipeline on `main` (multi-arch, tags, GHCR push, SBOM, Cosign, Trivy) | done, ran on `main` | [run](https://github.com/avsk-net/devops-task-service/actions/runs/48936360554), [Cosign verify](docs/evidence/ci/cosign-verify.txt) |
 | Deploy to EC2 over SSM with smoke test and auto-rollback | written; deploy/rollback logic **tested locally** | [local test](docs/evidence/ec2-deploy/local-deploy-rollback-test.txt) |
 | Terraform (bootstrap + staging/production) | written, scanned, **applied to an emulator** | [emulator run](docs/evidence/terraform/emulator-apply-test.txt) |
-| Real `terraform apply`, ECR push, EC2 deploy, CloudWatch logs | **pending an AWS account** | see [Running it on AWS](#running-it-on-aws) |
+| Real `terraform apply`, ECR push, EC2 deploy, CloudWatch logs | **pending an AWS account** | see [Running it on AWS](#8-running-it-on-aws) |
 | Kubernetes (kind): rolling update, rollback, HPA | done, run | [evidence](docs/evidence/kubernetes) |
 | Observability: Prometheus, Grafana, Loki, Alloy, Node Exporter, cAdvisor (+ Alertmanager) | done, run | [screenshots](docs/evidence/dashboards), [evidence](docs/evidence/observability) |
 | `system_health.sh` | done, 105 tests | [evidence](docs/evidence/health-script) |
@@ -127,7 +127,7 @@ k8s/scripts/demo-rollout.sh             # zero-downtime update + rollback under 
 ```
 
 Terraform on real AWS is in [`terraform/README.md`](terraform/README.md) and
-[Running it on AWS](#running-it-on-aws); Kubernetes in [`k8s/README.md`](k8s/README.md).
+[Running it on AWS](#8-running-it-on-aws); Kubernetes in [`k8s/README.md`](k8s/README.md).
 
 ## 2. Architecture
 
@@ -267,7 +267,7 @@ scale: the same service on **EKS** would add a $73 control plane (0.10 $/h),
 two t3.medium nodes (~$77) and an ALB (~$18 + LCU), i.e. **$170+/month** before
 logs and NAT: the right trade for many services, wasteful for this one. The
 first year on a new AWS account may be partly or fully covered by the Free Tier
-or credits; a budget alert is set before applying anything.
+or credits; set a budget alert before applying anything.
 
 ## 7. What I would improve with more time
 
