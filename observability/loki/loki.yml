@@ -1,0 +1,78 @@
+# Loki 3.x, single binary, filesystem storage (fine for one host; use object
+# storage such as S3 when scaling out).
+
+# Single-tenant: no X-Scope-OrgID header needed. Safe because Loki is only
+# reachable on the internal `monitoring` network and is not published.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki # the only writable path (a named volume)
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+# Index: TSDB with schema v13. This is the combination required for
+# "structured metadata" (per-line key/values that are NOT indexed and so do
+# not add cardinality). `from` is in the past so the schema applies to all data.
+schema_config:
+  configs:
+    - from: "2024-01-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  tsdb_shipper:
+    active_index_directory: /loki/tsdb-index
+    cache_location: /loki/tsdb-cache
+
+# RETENTION. Retention is enforced by the compactor, not by the ingesters:
+# without `retention_enabled: true` data would be kept forever and the disk
+# would eventually fill up.
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  # Wait 2h between marking chunks for deletion and deleting them, so a
+  # mistake in retention settings can still be noticed and fixed.
+  retention_delete_delay: 2h
+  retention_delete_worker_count: 150
+  delete_request_store: filesystem
+
+limits_config:
+  # 7 days: enough to investigate an incident noticed on Monday that started
+  # over the weekend, and small enough for a single-disk host. The value must
+  # be a multiple of the index period (24h).
+  retention_period: 168h
+  # Structured metadata (method, path, status, ...) is accepted and stored but
+  # not indexed.
+  allow_structured_metadata: true
+  # Reject logs older than a week instead of storing data that would be
+  # deleted by retention anyway.
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  # Loki would otherwise add its own `service_name` label (a copy of our
+  # `service`) and a `detected_level` field (a copy of our `level`). We set
+  # both ourselves in Alloy, so turn the automatic duplicates off.
+  discover_service_name: []
+  discover_log_levels: false
+  # Enables the "volume" API used by Grafana's Logs Drilldown.
+  volume_enabled: true
+
+# Do not send anonymous usage statistics.
+analytics:
+  reporting_enabled: false

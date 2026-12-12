@@ -1,0 +1,155 @@
+// Grafana Alloy: collects container logs and ships them to Loki.
+//
+// Pipeline (data flows top to bottom):
+//   discovery.docker -> discovery.relabel -> loki.source.docker
+//                                         -> loki.process -> loki.write
+//
+// LABEL STRATEGY (the important part). In Loki every distinct combination of
+// label values creates a separate stream, and streams are what the index
+// stores. Few, stable labels = small index and fast queries; labels with many
+// values (paths, status codes, IPs, durations) = "high cardinality" and make
+// Loki slow and expensive.
+//   Labels (indexed, low cardinality):
+//     service   compose service name (app, prometheus, ...)  ~7 values
+//     container container name                                ~7 values
+//     env       deployment environment (local, staging, ...)  1-2 values
+//     level     debug|info|warn|error|unknown                 5 values
+//   Structured metadata (stored per line, NOT indexed, no cardinality cost,
+//   filterable without parsing): method, path, status, duration_ms, remote,
+//   version. Example: {service="app"} | path="/debug/error" | status >= 500
+//   The raw JSON line is kept unchanged, so `| json` still works at query time.
+
+// ---------------------------------------------------------------------------
+// 1. Discovery: which containers exist?
+// ---------------------------------------------------------------------------
+// The Docker API is reached through a socket proxy (see docker-compose.monitoring.yml)
+// that only allows read-only GETs on containers/networks.
+discovery.docker "containers" {
+  host             = "tcp://docker-socket-proxy:2375"
+  refresh_interval = "5s"
+
+  // SCOPE FILTER (configurable): evaluated by the Docker API itself, so
+  // containers of other Compose projects on this host are never even
+  // discovered, let alone tailed. Change the value to widen or narrow the
+  // scope; in the single-host EC2 deployment it is the same project name.
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=devops-task"]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Relabel: turn Docker metadata into the (few) Loki labels we want.
+// ---------------------------------------------------------------------------
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  // Defence in depth: keep only the scoped project even if the filter above
+  // is edited or removed by mistake.
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "devops-task"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  // Docker reports names with a leading slash ("/devops-task-app-1").
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  // Same environment for the whole stack; comes from APP_ENV (see the alloy
+  // service in docker-compose.monitoring.yml), like the app's own `env` field.
+  rule {
+    target_label = "env"
+    replacement  = sys.env("APP_ENV")
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Source: tail stdout/stderr of every discovered container.
+// ---------------------------------------------------------------------------
+loki.source.docker "containers" {
+  host             = "tcp://docker-socket-proxy:2375"
+  targets          = discovery.relabel.containers.output
+  refresh_interval = "5s"
+  forward_to       = [loki.process.logs.receiver]
+}
+
+// ---------------------------------------------------------------------------
+// 4. Process: parse the line, derive `level`, split labels / metadata.
+// ---------------------------------------------------------------------------
+loki.process "logs" {
+  forward_to = [loki.write.default.receiver]
+
+  // The app writes one JSON object per request, e.g.
+  // {"time":"...","level":"ERROR","msg":"request","service":"app","env":"local",
+  //  "version":"dev","method":"GET","path":"/debug/error","status":500,
+  //  "duration_ms":0.07,"remote":"172.18.0.1:5555"}
+  // stage.json copies the listed JSON keys into the "extracted data" map.
+  stage.match {
+    selector = "{service=\"app\"}"
+
+    stage.json {
+      expressions = {
+        level       = "level",
+        method      = "method",
+        path        = "path",
+        status      = "status",
+        duration_ms = "duration_ms",
+        remote      = "remote",
+        version     = "version",
+      }
+    }
+  }
+
+  // The other services log logfmt (level=info msg=...). Extract only `level`.
+  // Lines that are neither (e.g. cAdvisor's glog format) get no level here.
+  stage.match {
+    selector = "{service!=\"app\"}"
+
+    stage.logfmt {
+      mapping = { level = "" }
+    }
+  }
+
+  // Normalise: slog writes INFO/WARN/ERROR/DEBUG, others write info/warn/...
+  // or "warning". Lower-case it, map "warning" to "warn", and use "unknown"
+  // when no level was found, so `level` is always one of a small fixed set.
+  stage.template {
+    source   = "level"
+    template = "{{ if .Value }}{{ if eq (ToLower .Value) \"warning\" }}warn{{ else }}{{ ToLower .Value }}{{ end }}{{ else }}unknown{{ end }}"
+  }
+
+  // Promote ONLY `level` to an indexed label.
+  stage.labels {
+    values = { level = "" }
+  }
+
+  // Everything else that was extracted is attached as structured metadata.
+  stage.structured_metadata {
+    values = {
+      method      = "",
+      path        = "",
+      status      = "",
+      duration_ms = "",
+      remote      = "",
+      version     = "",
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Sink: push to Loki over the internal monitoring network.
+// ---------------------------------------------------------------------------
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
