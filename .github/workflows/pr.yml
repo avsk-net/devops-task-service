@@ -129,6 +129,37 @@ jobs:
       - name: deploy, failed deploy with automatic rollback, manual rollback
         run: deploy/ec2/test-deploy.sh
 
+  terraform:
+    name: Terraform fmt, validate, IaC scan, emulator apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.x
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff terraform
+
+      - name: terraform validate (both stacks, no backend, no credentials)
+        run: |
+          for dir in terraform/bootstrap terraform; do
+            terraform -chdir="$dir" init -backend=false -input=false >/dev/null
+            terraform -chdir="$dir" validate
+          done
+
+      - name: IaC security scan (Trivy config) - fail on HIGH/CRITICAL
+        run: |
+          docker run --rm -v "$PWD/terraform:/w" -w /w "$TRIVY_IMAGE" \
+            config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs tests .
+
+      - name: Apply to an AWS emulator (moto) and assert on the result
+        run: terraform/tests/moto/run.sh
+
   workflow-lint:
     name: Workflow lint (actionlint)
     runs-on: ubuntu-latest
