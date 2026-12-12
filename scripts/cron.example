@@ -1,0 +1,38 @@
+# cron.example - run system_health.sh every 5 minutes (alternative to the
+# systemd timer; use ONE of the two, not both).
+#
+# Install as /etc/cron.d/system-health (this file format has a USER column):
+#   sudo install -m 0644 scripts/cron.example /etc/cron.d/system-health
+# cron.d files must be owned by root, not group/world-writable, and (on
+# Debian/Ubuntu) have no dots in the file name.
+#
+# Prerequisites:
+#   sudo install -m 0755 scripts/system_health.sh /usr/local/bin/system_health.sh
+#   sudo install -d -m 0750 -o root -g root /var/log/system_health
+#
+# The script itself:
+#   * uses flock, so a slow run cannot overlap the next one;
+#   * rotates its own log (1 MiB, 5 generations, gzip here), so no logrotate
+#     config is needed;
+#   * exits 0/1/2, but cron ignores the code; use --quiet so cron does not
+#     e-mail the report on every run. Warnings are still in the log and (if
+#     configured) sent to the webhook.
+#
+# Webhook alerting: put the URL in /etc/default/system-health (root:root 0600):
+#     HEALTH_WEBHOOK_URL=https://hooks.slack.com/services/XXX
+# and the entry below sources it with "set -a" so the variables reach the
+# script. Never put the URL on the command line of a crontab entry (visible in
+# `ps` and in mail/syslog).
+#
+# Running as root is NOT required. To run as an unprivileged account, change
+# "root" below, make the log directory writable for that account, and make
+# sure it can read the env file (or use `crontab -e` for that user).
+
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# m   h dom mon dow user  command
+*/5   * *   *   *   root  set -a; [ -r /etc/default/system-health ] && . /etc/default/system-health; set +a; /usr/local/bin/system_health.sh --quiet --compress --log-file /var/log/system_health/health_log.txt
+
+# Per-user crontab equivalent (crontab -e, no "user" column):
+# */5 * * * * /usr/local/bin/system_health.sh --quiet --log-file "$HOME/health_log.txt"
