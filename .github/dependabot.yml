@@ -1,0 +1,13 @@
+# Keeps pinned versions (actions by SHA, base-image digests, Go modules,
+# Terraform providers) fresh via reviewable PRs instead of silent drift.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: gomod
+    directory: /app
+    schedule: {interval: weekly}
