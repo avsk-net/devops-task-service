@@ -3,7 +3,7 @@
 # ---- build stage -----------------------------------------------------------
 # Runs on the *build* platform and cross-compiles for the target platform, so
 # the linux/arm64 image is built natively fast instead of under QEMU emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 
 ARG TARGETOS
 ARG TARGETARCH
