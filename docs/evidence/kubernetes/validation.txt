@@ -1,0 +1,110 @@
+### 1. kubectl kustomize renders both overlays
+
+$ kubectl kustomize k8s/overlays/staging > staging.yaml
+rendered OK: 8 objects: Namespace,ServiceAccount,ConfigMap,Service,Deployment,PodDisruptionBudget,HorizontalPodAutoscaler,Ingress
+
+$ kubectl kustomize k8s/overlays/production > production.yaml
+rendered OK: 8 objects: Namespace,ServiceAccount,ConfigMap,Service,Deployment,PodDisruptionBudget,HorizontalPodAutoscaler,Ingress
+
+secret.example.yaml is not part of any rendered output:
+OK (no kind: Secret in either overlay)
+
+### 2. kubeconform -strict (Kubernetes 1.36.0 schemas)
+
+$ kubeconform -strict -summary -kubernetes-version 1.36.0 staging.yaml
+Summary: 8 resources found in 1 file - Valid: 8, Invalid: 0, Errors: 0, Skipped: 0
+
+$ kubeconform -strict -summary -kubernetes-version 1.36.0 production.yaml
+Summary: 8 resources found in 1 file - Valid: 8, Invalid: 0, Errors: 0, Skipped: 0
+
+### 3. Server-side dry-run against the kind cluster
+
+$ kubectl apply --dry-run=server -k k8s/overlays/staging
+namespace/devops-task-staging unchanged (server dry run)
+serviceaccount/devops-task-service unchanged (server dry run)
+configmap/app-config-t62k4ck8m2 unchanged (server dry run)
+service/devops-task-service unchanged (server dry run)
+deployment.apps/devops-task-service unchanged (server dry run)
+poddisruptionbudget.policy/devops-task-service configured (server dry run)
+horizontalpodautoscaler.autoscaling/devops-task-service unchanged (server dry run)
+ingress.networking.k8s.io/devops-task-service unchanged (server dry run)
+
+$ kubectl apply -f k8s/overlays/production/namespace.yaml   # temporary, removed below
+$ kubectl apply --dry-run=server -k k8s/overlays/production
+namespace/devops-task-production configured (server dry run)
+serviceaccount/devops-task-service created (server dry run)
+configmap/app-config-92f8dfd599 created (server dry run)
+service/devops-task-service created (server dry run)
+deployment.apps/devops-task-service created (server dry run)
+poddisruptionbudget.policy/devops-task-service created (server dry run)
+horizontalpodautoscaler.autoscaling/devops-task-service created (server dry run)
+ingress.networking.k8s.io/devops-task-service created (server dry run)
+(temporary production namespace removed)
+
+### 4. trivy config (misconfiguration scan of the rendered manifests)
+
+$ trivy config --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile /ignore/.trivyignore.yaml staging.yaml
+
+Report Summary
+
+┌──────────────┬────────────┬───────────────────┐
+│    Target    │    Type    │ Misconfigurations │
+├──────────────┼────────────┼───────────────────┤
+│ staging.yaml │ kubernetes │         0         │
+└──────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+
+$ trivy config --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile /ignore/.trivyignore.yaml production.yaml
+
+Report Summary
+
+┌─────────────────┬────────────┬───────────────────┐
+│     Target      │    Type    │ Misconfigurations │
+├─────────────────┼────────────┼───────────────────┤
+│ production.yaml │ kubernetes │         0         │
+└─────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+trivy config: no unsuppressed findings
+Suppressions (k8s/.trivyignore.yaml), each with its justification:
+# Suppressions for `trivy config` (see k8s/scripts/validate.sh). Every entry
+# needs a written justification; there are no silent ignores.
+misconfigurations:
+  - id: KSV-01010
+    statement: >-
+      False positive. The rule flags the ConfigMap key "PORT" as sensitive
+      content, but it holds the TCP listen port (8080), which is not a secret.
+      The one real secret value, API_TOKEN, is kept in a Secret, not the ConfigMap.
+
+### 5. What the running pods actually have
+
+$ kubectl -n devops-task-staging get pod -l app.kubernetes.io/name=devops-task-service -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}  pod runAsUser={.spec.securityContext.runAsUser} runAsGroup={.spec.securityContext.runAsGroup} runAsNonRoot={.spec.securityContext.runAsNonRoot} seccomp={.spec.securityContext.seccompProfile.type}{"\n"}  container readOnlyRootFilesystem={.spec.containers[0].securityContext.readOnlyRootFilesystem} allowPrivilegeEscalation={.spec.containers[0].securityContext.allowPrivilegeEscalation} dropCaps={.spec.containers[0].securityContext.capabilities.drop}{"\n"}  automountServiceAccountToken={.spec.automountServiceAccountToken} serviceAccount={.spec.serviceAccountName}{"\n"}  resources={.spec.containers[0].resources}{"\n"}{end}'
+devops-task-service-687d75b864-2pjs8
+  pod runAsUser=65532 runAsGroup=65532 runAsNonRoot=true seccomp=RuntimeDefault
+  container readOnlyRootFilesystem=true allowPrivilegeEscalation=false dropCaps=["ALL"]
+  automountServiceAccountToken=false serviceAccount=devops-task-service
+  resources={"limits":{"cpu":"250m","memory":"128Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}
+devops-task-service-687d75b864-wnmxq
+  pod runAsUser=65532 runAsGroup=65532 runAsNonRoot=true seccomp=RuntimeDefault
+  container readOnlyRootFilesystem=true allowPrivilegeEscalation=false dropCaps=["ALL"]
+  automountServiceAccountToken=false serviceAccount=devops-task-service
+  resources={"limits":{"cpu":"250m","memory":"128Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}
+
+$ kubectl -n devops-task-staging get pod -l app.kubernetes.io/name=devops-task-service -o 'jsonpath={range .items[*]}{.metadata.name}{"  API_TOKEN secretKeyRef: "}{.spec.containers[0].env[?(@.name=="API_TOKEN")].valueFrom.secretKeyRef}{"\n"}{end}'
+devops-task-service-687d75b864-2pjs8  API_TOKEN secretKeyRef: {"key":"API_TOKEN","name":"app-secrets","optional":true}
+devops-task-service-687d75b864-wnmxq  API_TOKEN secretKeyRef: {"key":"API_TOKEN","name":"app-secrets","optional":true}
+
+Secret metadata only (key names; the value is never read or printed):
+
+$ kubectl -n devops-task-staging get secret app-secrets -o 'go-template=name={{.metadata.name}} type={{.type}} keys={{range $k, $_ := .data}}{{$k}} {{end}}{{"\n"}}'
+name=app-secrets type=Opaque keys=API_TOKEN 
+
+### 6. Pod Security Admission rejects a non-compliant pod (server dry-run)
+
+$ kubectl -n devops-task-staging run root-pod --image=busybox --dry-run=server
+Error from server (Forbidden): pods "root-pod" is forbidden: violates PodSecurity "restricted:latest": allowPrivilegeEscalation != false (container "root-pod" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "root-pod" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "root-pod" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "root-pod" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")

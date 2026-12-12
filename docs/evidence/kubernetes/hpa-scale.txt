@@ -1,0 +1,72 @@
+### HPA demo: CPU load -> scale out -> scale in
+
+$ kubectl -n devops-task-staging get hpa devops-task-service
+NAME                  REFERENCE                        TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+devops-task-service   Deployment/devops-task-service   cpu: 2%/70%   2         5         2          12m
+
+$ kubectl -n devops-task-staging get hpa devops-task-service -o 'jsonpath=min={.spec.minReplicas} max={.spec.maxReplicas} target={.spec.metrics[0].resource.target.averageUtilization}% scaleDownStabilization={.spec.behavior.scaleDown.stabilizationWindowSeconds}s{"\n"}'
+min=2 max=5 target=70% scaleDownStabilization=60s
+
+$ kubectl -n devops-task-staging top pods
+NAME                                   CPU(cores)   MEMORY(bytes)   
+devops-task-service-687d75b864-2pjs8   1m           4Mi             
+devops-task-service-687d75b864-wnmxq   1m           4Mi             
+
+$ kubectl -n loadgen run fortio --image=fortio/fortio:1.77.0 --restart=Never -- load -qps 0 -c 32 -t 90s -quiet http://devops-task-service.devops-task-staging.svc.cluster.local/
+pod/fortio created
+pod/fortio condition met
+
+## samples every 10s (load runs for the first 90s)
+t=  0s  cpu=   2% (target 70%)  hpa current=2 desired=2  ready pods=2
+t= 10s  cpu=   2% (target 70%)  hpa current=2 desired=2  ready pods=2
+t= 20s  cpu=   2% (target 70%)  hpa current=2 desired=2  ready pods=2
+t= 30s  cpu=   2% (target 70%)  hpa current=2 desired=2  ready pods=2
+t= 40s  cpu= 355% (target 70%)  hpa current=2 desired=4  ready pods=4
+t= 51s  cpu= 495% (target 70%)  hpa current=4 desired=4  ready pods=4
+t= 61s  cpu= 495% (target 70%)  hpa current=4 desired=4  ready pods=4
+t= 71s  cpu= 497% (target 70%)  hpa current=4 desired=5  ready pods=5
+t= 81s  cpu= 249% (target 70%)  hpa current=5 desired=5  ready pods=5
+t= 91s  cpu= 249% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=102s  cpu= 248% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=112s  cpu= 198% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=122s  cpu= 198% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=132s  cpu=  42% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=143s  cpu=   2% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=153s  cpu=   2% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=163s  cpu=   2% (target 70%)  hpa current=5 desired=5  ready pods=5
+t=173s  cpu=   2% (target 70%)  hpa current=5 desired=4  ready pods=4
+t=184s  cpu=   2% (target 70%)  hpa current=4 desired=4  ready pods=4
+t=194s  cpu=   2% (target 70%)  hpa current=4 desired=4  ready pods=4
+t=204s  cpu=   2% (target 70%)  hpa current=4 desired=4  ready pods=4
+t=214s  cpu=   2% (target 70%)  hpa current=4 desired=4  ready pods=4
+t=224s  cpu=   2% (target 70%)  hpa current=4 desired=4  ready pods=4
+t=235s  cpu=   2% (target 70%)  hpa current=4 desired=3  ready pods=3
+t=245s  cpu=   2% (target 70%)  hpa current=3 desired=3  ready pods=3
+t=255s  cpu=   2% (target 70%)  hpa current=3 desired=3  ready pods=3
+t=265s  cpu=   2% (target 70%)  hpa current=3 desired=3  ready pods=3
+t=276s  cpu=   2% (target 70%)  hpa current=3 desired=3  ready pods=3
+t=286s  cpu=   2% (target 70%)  hpa current=3 desired=3  ready pods=3
+t=296s  cpu=   2% (target 70%)  hpa current=3 desired=2  ready pods=2
+(back at minReplicas)
+
+$ kubectl -n loadgen logs fortio | grep -E "^(Sockets|Code|All done)"
+Sockets used: 32 (for perfect keepalive, would be 32)
+Code 200 : 1398880 (100.0 %)
+All done 1398880 calls (plus 32 warmup) 2.059 ms avg, 15538.7 qps
+
+$ kubectl -n devops-task-staging get hpa devops-task-service
+NAME                  REFERENCE                        TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+devops-task-service   Deployment/devops-task-service   cpu: 2%/70%   2         5         3          17m
+
+$ kubectl -n devops-task-staging get events --field-selector involvedObject.kind=HorizontalPodAutoscaler,reason=SuccessfulRescale --sort-by=.lastTimestamp
+LAST SEEN   TYPE     REASON              OBJECT                                        MESSAGE
+4m23s       Normal   SuccessfulRescale   horizontalpodautoscaler/devops-task-service   New size: 4; reason: cpu resource utilization (percentage of request) above target
+3m53s       Normal   SuccessfulRescale   horizontalpodautoscaler/devops-task-service   New size: 5; reason: cpu resource utilization (percentage of request) above target
+2m8s        Normal   SuccessfulRescale   horizontalpodautoscaler/devops-task-service   New size: 4; reason: All metrics below target
+68s         Normal   SuccessfulRescale   horizontalpodautoscaler/devops-task-service   New size: 3; reason: All metrics below target
+8s          Normal   SuccessfulRescale   horizontalpodautoscaler/devops-task-service   New size: 2; reason: All metrics below target
+
+$ kubectl -n devops-task-staging get pods
+NAME                                   READY   STATUS    RESTARTS   AGE
+devops-task-service-687d75b864-2pjs8   1/1     Running   0          13m
+devops-task-service-687d75b864-wnmxq   1/1     Running   0          13m

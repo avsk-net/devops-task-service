@@ -1,0 +1,8 @@
+# Suppressions for `trivy config` (see k8s/scripts/validate.sh). Every entry
+# needs a written justification; there are no silent ignores.
+misconfigurations:
+  - id: KSV-01010
+    statement: >-
+      False positive. The rule flags the ConfigMap key "PORT" as sensitive
+      content, but it holds the TCP listen port (8080), which is not a secret.
+      The one real secret value, API_TOKEN, is kept in a Secret, not the ConfigMap.
