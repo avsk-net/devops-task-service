@@ -1,0 +1,19 @@
+$ grep IDEMPOTENCY docs/evidence/ansible/converge-*.txt   # second-run recaps
+--- converge-debian.txt
+Container OS: Debian GNU/Linux 12 (bookworm) (id=debian)
+IDEMPOTENCY run2: changed=0 failed=0 rc=0
+PASS: second run changed=0
+IDEMPOTENCY run4 (with webhook): changed=0
+ALL CHECKS PASSED on Debian GNU/Linux 12 (bookworm)
+PLAY RECAP *********************************************************************
+localhost                  : ok=34   changed=0    unreachable=0    failed=0    skipped=13   rescued=0    ignored=0   
+--- converge-amazonlinux.txt
+Container OS: Amazon Linux 2023.12.20261209 (id=amzn)
+IDEMPOTENCY run2: changed=0 failed=0 rc=0
+PASS: second run changed=0
+IDEMPOTENCY run4 (with webhook): changed=0
+ALL CHECKS PASSED on Amazon Linux 2023.12.20261209
+PLAY RECAP *********************************************************************
+localhost                  : ok=34   changed=0    unreachable=0    failed=0    skipped=13   rescued=0    ignored=0   
+
+exit code: 0
