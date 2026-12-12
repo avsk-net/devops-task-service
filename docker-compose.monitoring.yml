@@ -1,0 +1,328 @@
+# Observability stack: Prometheus, Grafana, Loki, Grafana Alloy, Node Exporter
+# and cAdvisor. It is an OVERLAY on docker-compose.yml (same project, same
+# `app` service) and is used like this:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#
+# Required: GRAFANA_ADMIN_PASSWORD (put it in .env, see .env.example).
+# Everything is documented in observability/README.md.
+#
+# Exposure model: ONLY Grafana publishes a port (loopback by default). All
+# other components talk to each other over the `monitoring` network, which is
+# `internal: true`: no route to the host's LAN or the internet.
+#
+# Hardening applied to every service unless noted in a comment:
+#   restart: unless-stopped, resource limits, no-new-privileges, cap_drop ALL,
+#   read-only root filesystem (writable data only in named volumes / tmpfs).
+#
+# All images are pinned to an exact version AND its multi-arch index digest.
+# To upgrade: pick a new tag, run `docker buildx imagetools inspect <image>:<tag>`
+# and replace both the tag and the digest.
+
+name: devops-task # must match docker-compose.yml so both files form ONE project
+
+services:
+  # -------------------------------------------------------------------------
+  # The app joins `monitoring` as well, so Prometheus can scrape app:8080
+  # without the app being reachable from anywhere new. Compose merges this
+  # list with `networks: [edge]` from docker-compose.yml.
+  # -------------------------------------------------------------------------
+  app:
+    networks: [edge, monitoring]
+
+  # -------------------------------------------------------------------------
+  # Prometheus: metrics storage, alert rule evaluation.
+  # -------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # RETENTION: whichever limit is hit first wins. 15 days of history is
+      # enough to compare with last week; 2GB is a hard cap so metrics can
+      # never fill the disk (this stack stores well under 1GB for 15 days).
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "promtool", "check", "healthy", "--url=http://localhost:9090"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "1.00", memory: 512M, pids: 200}
+        reservations: {memory: 128M}
+    networks: [monitoring]
+
+  # -------------------------------------------------------------------------
+  # Loki: log storage (TSDB index, filesystem chunks, compactor retention).
+  # -------------------------------------------------------------------------
+  loki:
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    # No healthcheck: the Loki image is distroless (no shell, wget or curl), so
+    # a probe cannot run inside it. Its readiness is observed from outside
+    # instead: Prometheus scrapes loki:3100/metrics (alert MonitoringTargetDown)
+    # and Grafana's Loki datasource reports connection errors.
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "1.00", memory: 512M, pids: 200}
+        reservations: {memory: 128M}
+    networks: [monitoring]
+
+  # -------------------------------------------------------------------------
+  # Docker socket proxy: the ONLY container that touches /var/run/docker.sock.
+  #
+  # Why: the Docker socket is root-equivalent on the host (whoever can POST to
+  # it can start a privileged container). Alloy only needs to LIST containers
+  # and READ their logs. This proxy (HAProxy with an allow-list) forwards
+  # only GET requests for the API sections enabled below; everything else,
+  # including all POST requests (create/exec/start), gets 403.
+  #
+  # Residual risk (honest trade-off): the proxy itself mounts the socket, and
+  # `CONTAINERS=1` allows every read-only call under /containers, including
+  # inspect (which reveals container environment variables) and archive
+  # (read files out of a container). It cannot change or start anything. It is
+  # reachable only from the internal `monitoring` network.
+  # -------------------------------------------------------------------------
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    environment:
+      CONTAINERS: "1" # list/inspect/logs of containers (needed)
+      NETWORKS: "1" # discovery.docker also lists networks (needed)
+      INFO: "1" # /info and /version: cAdvisor validates the Docker daemon with them
+      POST: "0" # explicit: no write operations
+      # Alloy tails every container in the project, including this proxy;
+      # request logging here would feed on itself, so only log problems.
+      LOG_LEVEL: warning
+      # Everything else (IMAGES, EXEC, VOLUMES, SERVICES, ...) defaults to 0.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:2375/_ping || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/run, /tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 64M, pids: 50}
+    networks: [monitoring]
+
+  # -------------------------------------------------------------------------
+  # Grafana Alloy: discovers containers, tails their logs, parses JSON,
+  # pushes to Loki. Pipeline: observability/alloy/config.alloy
+  # -------------------------------------------------------------------------
+  alloy:
+    image: grafana/alloy:v1.22.1@sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting # no usage telemetry
+      - /etc/alloy/config.alloy
+    user: "473:473" # the image's unprivileged `alloy` user; it only needs TCP access
+    environment:
+      APP_ENV: ${APP_ENV:-local} # becomes the `env` label (config.alloy)
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data # remembers how far each log was read
+    healthcheck:
+      # The Alloy image has no curl/wget; bash's /dev/tcp opens the HTTP request.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      loki: {condition: service_started}
+      docker-socket-proxy: {condition: service_healthy}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.50", memory: 256M, pids: 100}
+        reservations: {memory: 64M}
+    networks: [monitoring]
+
+  # -------------------------------------------------------------------------
+  # Node Exporter: HOST metrics (CPU, memory, filesystems, network).
+  #
+  # Host access, kept to the minimum that makes the numbers host-wide:
+  #  * pid: host            sees host processes (needed for process/CPU stats)
+  #  * /:/host:ro,rslave    host filesystem, READ-ONLY, so filesystem usage can
+  #                         be read; rslave propagates later host mounts
+  #  * --path.rootfs=/host  tells it to read the host files from that mount
+  # No privileged mode, no capabilities, no write access.
+  # LIMITATION: the container has its own network namespace, so node_network_*
+  # shows this container's interfaces, not the host NICs. Real NIC counters
+  # need `network_mode: host`, which would defeat the internal-network
+  # isolation. Per-container traffic comes from cAdvisor instead.
+  # -------------------------------------------------------------------------
+  node-exporter:
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      - --path.rootfs=/host
+      # Hide pseudo/noisy mounts (and the Docker-internal ones) from dashboards.
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|snap|boot)($|/.*)|^/var/lib/(docker|containers|kubelet)/.*
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9100/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 64M, pids: 50}
+    networks: [monitoring]
+
+  # -------------------------------------------------------------------------
+  # cAdvisor: PER-CONTAINER metrics (CPU, memory, working set, limits, network).
+  #
+  # Not privileged, all capabilities dropped. The mounts are the smallest set
+  # that was verified to work on this host (cgroup v2, Docker 29 with the
+  # containerd image store); cAdvisor's README suggests broader ones:
+  #  * /sys/fs/cgroup  (ro)  cgroup counters: CPU, memory, limits
+  #  * /proc as /rootfs/proc (ro)  cAdvisor reads /rootfs/proc/<pid>/net/dev of
+  #                    each container's process: per-container network metrics
+  #  * containerd.sock (ro)  needed to start at all when Docker uses the
+  #                    containerd image store (default since Docker 29).
+  #                    HONEST RISK: a read-only bind mount does not make the
+  #                    socket read-only; this is root-equivalent API access.
+  #                    Mitigations: internal network, no published port,
+  #                    pinned image, read-only rootfs, no capabilities.
+  # NOT mounted (docs suggest them, not needed here): / , /var/run (docker.sock),
+  # /var/lib/docker, /dev/disk, /dev/kmsg. Consequences: no per-container disk
+  # usage (container_fs_*, disabled) and no OOM events read from the kernel
+  # log (container_oom_events_total still counts kills from the cgroup). Docker
+  # API access goes through the socket proxy above, not a mounted docker.sock.
+  # -------------------------------------------------------------------------
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
+    command:
+      - --docker=tcp://docker-socket-proxy:2375 # no direct docker.sock mount
+      - --docker_only=true # only Docker containers, not every cgroup
+      - --housekeeping_interval=15s # default is 1s; matches scrape interval
+      - --store_container_labels=false # do not turn every label into a metric label
+      # ...except these two, used for per-service/project filtering:
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --disable_metrics=disk,diskIO,percpu,sched,tcp,udp,advtcp,hugetlb,referenced_memory,cpu_topology,resctrl
+    volumes:
+      - /proc:/rootfs/proc:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      docker-socket-proxy: {condition: service_healthy}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.50", memory: 256M, pids: 100}
+        reservations: {memory: 64M}
+    networks: [monitoring]
+
+  # -------------------------------------------------------------------------
+  # Grafana: dashboards and log exploration. Datasources and dashboards are
+  # provisioned from files (nothing is configured by hand in the UI).
+  # -------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      # No default on purpose: compose aborts if the variable is missing/empty.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      # Grafana would otherwise download extra apps (Drilldown, Pyroscope...)
+      # from the internet at every start: not needed, not reproducible.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Land on the application dashboard after login.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/app-overview.json
+    ports:
+      # The ONLY published port of the whole stack. Bound to loopback by
+      # default: the login page and admin API should not face the LAN or the
+      # internet unprotected. On a server, reach it through an SSH tunnel
+      # (ssh -L 3000:127.0.0.1:3000 ...) or a TLS reverse proxy; set
+      # GRAFANA_BIND=0.0.0.0 only deliberately.
+      - "${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana-dashboards:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      prometheus: {condition: service_healthy}
+      loki: {condition: service_started}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.50", memory: 512M, pids: 150} # Grafana 13 idles at ~330MB
+        reservations: {memory: 128M}
+    # `monitoring` reaches the datasources; `ui` is a normal (non-internal)
+    # network, which Docker requires in order to publish a port to the host.
+    networks: [monitoring, ui]
+
+networks:
+  # No external connectivity: containers here can only talk to each other.
+  monitoring:
+    internal: true
+  # Only Grafana is attached; exists solely so its port can be published.
+  ui: {}
+
+volumes:
+  prometheus-data: {}
+  loki-data: {}
+  grafana-data: {}
+  alloy-data: {}
