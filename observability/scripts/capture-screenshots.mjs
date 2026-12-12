@@ -32,7 +32,7 @@ const shots = [
   // Only error logs next to the 5xx ratio: the "investigate an error spike" view.
   { name: "application-logs-correlation", url: dash("app-overview", "&var-level=error"), height: 1250 },
   // Grafana Alerting list of the Prometheus (data source-managed) rules.
-  { name: "alerts-firing", url: `${base}/alerting/list?view=list&search=state:firing`, height: 1000, delay: 12000 },
+  { name: "alerts-firing", url: `${base}/alerting/list?view=list`, height: 1000, delay: 12000 },
 ];
 
 const browser = await chromium.launch();

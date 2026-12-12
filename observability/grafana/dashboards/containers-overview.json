@@ -658,7 +658,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$project\", container_label_com_docker_compose_service=~\"$service\", name!=\"\"})",
+          "expr": "max by (name) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$project\", container_label_com_docker_compose_service=~\"$service\", name!=\"\"})",
           "legendFormat": "{{name}}",
           "refId": "A"
         }
