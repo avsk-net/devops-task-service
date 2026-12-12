@@ -1,0 +1,25 @@
+# Grafana data sources, provisioned as code (read at startup).
+# `uid` is fixed so that dashboards can reference the data source by uid and
+# keep working after a rebuild of the stack.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy # Grafana's backend queries it, not the browser
+    url: http://prometheus:9090 # Docker DNS name on the internal network
+    isDefault: true
+    editable: false # changes must go through this file
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s # = scrape interval; lets $__rate_interval be correct
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000
