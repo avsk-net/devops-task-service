@@ -22,3 +22,6 @@ coverage.html
 
 # health script runtime files
 health_log.txt*
+
+# local secrets (e.g. Discord webhook file)
+.secrets/

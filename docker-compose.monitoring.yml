@@ -263,6 +263,49 @@ services:
   # Grafana: dashboards and log exploration. Datasources and dashboards are
   # provisioned from files (nothing is configured by hand in the UI).
   # -------------------------------------------------------------------------
+  # Alertmanager: groups, de-duplicates and routes alerts to Discord.
+  # It is the ONLY component with an outbound route (network `egress`),
+  # because delivering a notification requires reaching discord.com. Its web
+  # UI/API is not published; Grafana reads it over the internal network.
+  # The webhook URL comes from a file (Docker secret): set DISCORD_WEBHOOK_FILE
+  # to a file containing the URL. Unset = the "null" receiver is used.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    # prom/alertmanager is busybox-based: a tiny shell picks the config.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -s /run/secrets/discord_webhook ]; then
+          cp /etc/alertmanager/alertmanager.yml /tmp/alertmanager.yml
+        else
+          echo "No Discord webhook configured: notifications are NOT delivered"
+          cp /etc/alertmanager/alertmanager-null.yml /tmp/alertmanager.yml
+        fi
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml \
+          --storage.path=/alertmanager --web.listen-address=:9093
+    volumes:
+      - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./observability/alertmanager/alertmanager-null.yml:/etc/alertmanager/alertmanager-null.yml:ro
+      - alertmanager-data:/alertmanager # silences and notification log survive restarts
+    secrets: [discord_webhook]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9093/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 128M, pids: 100}
+        reservations: {memory: 32M}
+    networks: [monitoring, egress]
+
+  # -------------------------------------------------------------------------
   grafana:
     image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
     environment:
@@ -320,9 +363,17 @@ networks:
     internal: true
   # Only Grafana is attached; exists solely so its port can be published.
   ui: {}
+  # Only Alertmanager is attached; exists solely so it can reach Discord.
+  egress: {}
+
+secrets:
+  discord_webhook:
+    # A tracked empty file is the default, which selects the "null" receiver.
+    file: ${DISCORD_WEBHOOK_FILE:-./observability/alertmanager/no-webhook}
 
 volumes:
   prometheus-data: {}
   loki-data: {}
   grafana-data: {}
   alloy-data: {}
+  alertmanager-data: {}
