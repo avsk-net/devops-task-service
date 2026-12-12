@@ -1,0 +1,20 @@
+$ docker compose -f docker-compose.yml -f docker-compose.monitoring.yml exec -T prometheus wget -qO- "http://loki:3100/loki/api/v1/<series|query_range>?..."  # queried from inside the monitoring network (Loki is not published)
+# 1. Stream label sets seen in the last 10 minutes (the ONLY indexed labels)
+  label names: ["container", "env", "level", "service"]
+  service values: ["alloy", "app", "cadvisor", "grafana", "loki"]
+  level values: ["error", "info", "unknown", "warn"]
+  env values: ["local"]
+  distinct streams: 8
+
+# 2. LogQL: {service="app", level="error"} | path="/debug/error"
+  stream: {"container": "devops-task-app-1", "duration_ms": "0.02", "env": "local", "level": "error", "method": "GET", "path": "/debug/error", "remote": "172.21.0.1:52870", "service": "app", "status": "500", "version": "dev"}
+  line:   {"time":"2026-12-12T04:49:29.336344317Z","level":"ERROR","msg":"request","service":"app","env":"local","version":"dev","method":"GET","path":"/debug/error","status":500,"duration_ms":0.02,"remote":"172.21.0.1:52870"}
+  stream: {"container": "devops-task-app-1", "duration_ms": "0.037", "env": "local", "level": "error", "method": "GET", "path": "/debug/error", "remote": "172.21.0.1:52872", "service": "app", "status": "500", "version": "dev"}
+  line:   {"time":"2026-12-12T04:49:30.346133101Z","level":"ERROR","msg":"request","service":"app","env":"local","version":"dev","method":"GET","path":"/debug/error","status":500,"duration_ms":0.037,"remote":"172.21.0.1:52872"}
+
+# 3. LogQL: sum by (level) (count_over_time({service="app"}[30m]))
+  {'level': 'error'}  534
+  {'level': 'info'}  5958
+  {'level': 'warn'}  1623
+
+exit code: 0

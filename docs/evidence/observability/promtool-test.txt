@@ -1,0 +1,12 @@
+$ docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v3.17.0 test rules /etc/prometheus/tests/app.test.yml /etc/prometheus/tests/host.test.yml /etc/prometheus/tests/containers.test.yml
+Processing test file: /etc/prometheus/tests/app.test.yml
+  SUCCESS
+
+Processing test file: /etc/prometheus/tests/host.test.yml
+  SUCCESS
+
+Processing test file: /etc/prometheus/tests/containers.test.yml
+  SUCCESS
+
+
+exit code: 0
