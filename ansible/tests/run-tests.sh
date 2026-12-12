@@ -15,7 +15,8 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-# shellcheck source=versions.env
+# shellcheck source=/dev/null
+# shellcheck source=/dev/null
 . "$HERE/versions.env"
 EVIDENCE_DIR=${EVIDENCE_DIR:-$REPO/docs/evidence/ansible}
 TOOLS_IMAGE=ansible-test-tools:${ANSIBLE_CORE_VERSION}-${ANSIBLE_LINT_VERSION}
@@ -25,6 +26,7 @@ mkdir -p "$EVIDENCE_DIR"
 # Modest resources: other workloads share this machine.
 LIMITS=(--memory 1g --cpus 1)
 STARTED=()
+# shellcheck disable=SC2329  # invoked through the EXIT trap
 cleanup() { for c in "${STARTED[@]:-}"; do [ -n "$c" ] && docker rm -f "$c" >/dev/null 2>&1; done; }
 trap cleanup EXIT
 

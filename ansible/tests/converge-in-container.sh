@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2015  # "cmd && pass || fail" is the intended check helper pattern here (pass/fail never fails)
 # converge-in-container.sh - runs INSIDE a throw-away debian:12 or
 # amazonlinux:2023 container (started by run-tests.sh, repo mounted read-only
 # at /repo, no --privileged, no docker socket). It:
@@ -12,7 +13,8 @@
 # Exit code 0 only if every check passed.
 set -euo pipefail
 
-# shellcheck source=versions.env
+# shellcheck source=/dev/null
+# shellcheck source=/dev/null
 . /repo/ansible/tests/versions.env
 
 export ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 PY_COLORS=0
@@ -24,6 +26,7 @@ step() { printf '\n==== %s ====\n' "$*"; }
 ok()   { printf 'PASS: %s\n' "$*"; }
 bad()  { printf 'FAIL: %s\n' "$*"; FAILS=$((FAILS + 1)); }
 
+# shellcheck disable=SC1091  # exists only inside the test container
 . /etc/os-release
 printf 'Container OS: %s (id=%s)\n' "$PRETTY_NAME" "$ID"
 
