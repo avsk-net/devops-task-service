@@ -170,10 +170,9 @@ the top keep the selected time range when you switch dashboard.
 
 Rules live in `prometheus/rules/*.yml`, are evaluated by Prometheus every 15s
 and are visible in Grafana under *Alerting > Alert rules* (data source managed)
-and in the Prometheus API. There is no Alertmanager in this setup, so nothing
-is sent anywhere; adding one means pointing Prometheus `alerting:` at it and
-routing by the `severity` label. Each rule carries its reasoning in a comment
-next to it; summary:
+and in the Prometheus API. They are also sent to **Alertmanager**, which groups
+them, suppresses consequences and delivers them to Discord (next section). Each
+rule carries its reasoning in a comment next to it; summary:
 
 | Alert | Expression (short) | Threshold | `for` | Severity | Why these values |
 |-------|--------------------|-----------|-------|----------|------------------|
@@ -202,6 +201,43 @@ it, stays silent below the threshold, and (where relevant) ignores probe
 traffic, traffic below the floor, and containers without a memory limit.
 Pending alerts are not returned by promtool, so "silent at minute X" proves
 the `for:` delay.
+
+## Alert delivery (Alertmanager -> Discord)
+
+Prometheus sends firing alerts to Alertmanager (`alertmanager:9093`, internal
+network only, not published). Config: `alertmanager/alertmanager.yml`.
+
+| Setting | Value | Why |
+|---|---|---|
+| `group_by` | `alertname`, `severity` | one message per problem, not one per time series |
+| `group_wait` | 30s | lets related alerts join the first notification |
+| `group_interval` | 5m | gap between updates for an already-notified group |
+| `repeat_interval` | 4h (critical: 1h) | warnings are tickets; criticals keep paging until acted on |
+| `send_resolved` | true | the channel also learns when it is over |
+| inhibit | `AppDown` suppresses `HighErrorRate`, `HighLatencyP99` | those are consequences of an outage, not separate pages |
+
+**Enable Discord:** create a webhook in the channel (Server settings ->
+Integrations -> Webhooks), put its URL in a file that is not committed, and
+point compose at it:
+
+```bash
+mkdir -p .secrets && printf '%s' 'https://discord.com/api/webhooks/<id>/<token>' > .secrets/discord_webhook
+chmod 600 .secrets/discord_webhook
+DISCORD_WEBHOOK_FILE=./.secrets/discord_webhook \
+  docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+```
+
+The URL is a credential: it is mounted as a Docker secret (never in the
+repository, in the compose file or in `docker inspect`). Without it, the
+`null` receiver is used and the stack runs normally. Alertmanager is the only
+service attached to the non-internal `egress` network, because delivering a
+message requires reaching discord.com; everything else stays isolated.
+
+**Test the delivery path without Discord:** `observability/scripts/test-alertmanager.sh`
+starts Alertmanager with this exact config and a local stand-in receiver, posts a
+synthetic `AppDown` alert and asserts the Discord-format payload arrives at the
+URL read from the secret file, and that `HighErrorRate` is inhibited. It runs in CI.
+Slack works the same way by swapping `discord_configs` for `slack_configs`.
 
 ## Security and hygiene
 
@@ -262,7 +298,9 @@ to the containerd socket given to cAdvisor, for which no proxy exists.
   Containers dashboard has real per-container traffic.
 * Loki's image is distroless, so it has no container healthcheck; Prometheus
   watches `loki:3100/metrics` (alert `MonitoringTargetDown`).
-* No Alertmanager: alerts are visible but not delivered.
+* Alerts are delivered only if a Discord webhook is configured (see
+  *Alert delivery*); otherwise Alertmanager uses a `null` receiver and they are
+  visible but not sent.
 
 ## Walkthrough: an error spike appears on the Application dashboard
 

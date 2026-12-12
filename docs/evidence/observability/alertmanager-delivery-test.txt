@@ -1,0 +1,13 @@
+# Alertmanager delivery test (local stand-in receiver for Discord)
+$ observability/scripts/test-alertmanager.sh
+PASS alertmanager started with the real config
+PASS synthetic AppDown alert posted
+RECEIVED /api/webhooks/test/token {"content":"","embeds":[{"title":"[FIRING:1] AppDown critical (app)","description":"\n\nAlerts Firing:\nLabels:\n - alertname = AppDown\n - job = app\n - severity = critical\nAnnotations:\n - description = synthetic alert for the delivery test\n - summary = app is down\nSource: \n\n\n\n","color":10038562}]}
+
+PASS posted to the webhook URL read from the secret file
+PASS payload is Discord-format (embeds)
+PASS payload carries the alert name
+PASS HighErrorRate is inhibited while AppDown fires
+
+All Alertmanager checks passed.
+exit code: 0
