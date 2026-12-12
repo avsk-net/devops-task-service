@@ -3,8 +3,10 @@ kind: Deployment
 metadata:
   name: devops-task-service
   annotations:
-    # Shown by `kubectl rollout history`. It is copied into each new revision,
-    # so set it BEFORE changing the image (see k8s/scripts/demo-rollout.sh).
+    # Shown by `kubectl rollout history`. With `kubectl set image`, annotate
+    # right AFTER the change (the controller stamps it on the new ReplicaSet);
+    # with `kubectl apply -k` the annotation is simply part of the manifest.
+    # See k8s/scripts/demo-rollout.sh.
     kubernetes.io/change-cause: "initial deployment, image 1.0.0"
 spec:
   # Two replicas so one pod can be replaced or lost while the other serves.
