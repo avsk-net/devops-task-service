@@ -1,0 +1,76 @@
+### Rollback with kubectl rollout undo
+
+$ kubectl -n devops-task-staging rollout history deployment/devops-task-service
+deployment.apps/devops-task-service 
+REVISION  CHANGE-CAUSE
+1         initial deployment, image 1.0.0
+2         upgrade to image 1.1.0
+
+>> request loop started: 4 workers -> http://app.localtest.me:18088/
+
+$ kubectl -n devops-task-staging rollout undo deployment/devops-task-service
+Warning: resource deployments/devops-task-service was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/devops-task-service rolled back
+
+$ kubectl -n devops-task-staging rollout status deployment/devops-task-service --timeout=180s
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+deployment "devops-task-service" successfully rolled out
+
+=== Request accounting: rollback (rollout undo) 1.1.0 -> 1.0.0 ===
+duration:               25.0s, ~44 requests/s
+total requests:         1112
+  HTTP 200:            1112
+transport errors:       0 (curl exit code != 0)
+non-200 / failed:       0
+responses by version:
+  1.1.0       621  (first seen t=0.0s, last seen t=19.7s)
+  1.0.0       491  (first seen t=7.8s, last seen t=24.7s)
+per-second timeline (t = seconds since load start):
+     t   reqs    1.1.0    1.0.0 failed
+     0     48       48        0      0
+     1     44       44        0      0
+     2     44       44        0      0
+     3     48       48        0      0
+     4     44       44        0      0
+     5     44       44        0      0  <-- ACTION START
+     6     44       44        0      0
+     7     48       44        4      0
+     8     40       27       13      0
+     9     48       31       17      0
+    10     44       30       14      0
+    11     44       28       16      0
+    12     44       22       22      0
+    13     44       22       22      0
+    14     48       24       24      0
+    15     44       20       24      0
+    16     44       14       30      0
+    17     44       16       28      0
+    18     44       15       29      0  <-- ACTION DONE (rollout finished)
+    19     48       12       36      0
+    20     44        0       44      0
+    21     44        0       44      0
+    22     44        0       44      0
+    23     47        0       47      0
+    24     33        0       33      0
+
+$ kubectl -n devops-task-staging rollout history deployment/devops-task-service
+deployment.apps/devops-task-service 
+REVISION  CHANGE-CAUSE
+2         upgrade to image 1.1.0
+3         initial deployment, image 1.0.0
+
+
+$ kubectl -n devops-task-staging get pods -o wide
+NAME                                   READY   STATUS    RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+devops-task-service-687d75b864-2pjs8   1/1     Running   0          13s   10.244.0.22   devops-task-control-plane   <none>           <none>
+devops-task-service-687d75b864-wnmxq   1/1     Running   0          20s   10.244.0.21   devops-task-control-plane   <none>           <none>
+
+$ kubectl -n devops-task-staging get deploy/devops-task-service -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}'
+devops-task-service:1.0.0
