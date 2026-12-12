@@ -1,0 +1,81 @@
+### Zero-downtime rolling update 1.0.0 -> 1.1.0
+
+$ kubectl -n devops-task-staging get deploy/devops-task-service -o wide
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                      SELECTOR
+devops-task-service   2/2     2            2           22s   app          devops-task-service:1.0.0   app.kubernetes.io/name=devops-task-service
+
+$ kubectl -n devops-task-staging rollout history deployment/devops-task-service
+deployment.apps/devops-task-service 
+REVISION  CHANGE-CAUSE
+1         initial deployment, image 1.0.0
+
+
+$ kubectl -n devops-task-staging get pods -o wide
+NAME                                   READY   STATUS    RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+devops-task-service-687d75b864-5wjkg   1/1     Running   0          22s   10.244.0.18   devops-task-control-plane   <none>           <none>
+devops-task-service-687d75b864-6l7dx   1/1     Running   0          22s   10.244.0.17   devops-task-control-plane   <none>           <none>
+>> request loop started: 4 workers -> http://app.localtest.me:18088/
+
+$ kubectl -n devops-task-staging set image deployment/devops-task-service app=devops-task-service:1.1.0
+deployment.apps/devops-task-service image updated
+
+$ kubectl -n devops-task-staging annotate deployment/devops-task-service 'kubernetes.io/change-cause=upgrade to image 1.1.0' --overwrite
+deployment.apps/devops-task-service annotated
+
+$ kubectl -n devops-task-staging rollout status deployment/devops-task-service --timeout=180s
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "devops-task-service" rollout to finish: 1 old replicas are pending termination...
+deployment "devops-task-service" successfully rolled out
+
+=== Request accounting: rolling update 1.0.0 -> 1.1.0 ===
+duration:               25.0s, ~45 requests/s
+total requests:         1115
+  HTTP 200:            1115
+transport errors:       0 (curl exit code != 0)
+non-200 / failed:       0
+responses by version:
+  1.0.0       625  (first seen t=0.0s, last seen t=19.9s)
+  1.1.0       490  (first seen t=8.1s, last seen t=24.9s)
+per-second timeline (t = seconds since load start):
+     t   reqs    1.0.0    1.1.0 failed
+     0     48       48        0      0
+     1     43       43        0      0
+     2     41       41        0      0
+     3     44       44        0      0
+     4     48       48        0      0
+     5     44       44        0      0  <-- ACTION START
+     6     44       44        0      0
+     7     47       47        0      0
+     8     45       30       15      0
+     9     40       27       13      0
+    10     48       32       16      0
+    11     44       28       16      0
+    12     48       24       24      0
+    13     44       22       22      0
+    14     48       24       24      0
+    15     44       22       22      0
+    16     44       14       30      0
+    17     44       15       29      0
+    18     44       15       29      0  <-- ACTION DONE (rollout finished)
+    19     44       13       31      0
+    20     44        0       44      0
+    21     44        0       44      0
+    22     44        0       44      0
+    23     44        0       44      0
+    24     43        0       43      0
+
+$ kubectl -n devops-task-staging get pods -o wide
+NAME                                  READY   STATUS    RESTARTS   AGE   IP            NODE                        NOMINATED NODE   READINESS GATES
+devops-task-service-9bf69f95c-hz24p   1/1     Running   0          20s   10.244.0.19   devops-task-control-plane   <none>           <none>
+devops-task-service-9bf69f95c-nqtf8   1/1     Running   0          13s   10.244.0.20   devops-task-control-plane   <none>           <none>
+
+$ kubectl -n devops-task-staging get rs
+NAME                             DESIRED   CURRENT   READY   AGE
+devops-task-service-687d75b864   0         0         0       47s
+devops-task-service-9bf69f95c    2         2         2       20s
