@@ -1,0 +1,24 @@
+# Staging-only differences from base. Strategic-merge patches: only the fields
+# listed here change. (The Ingress host is changed with a JSON patch in
+# kustomization.yaml, because lists of rules cannot be merged by key.)
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: devops-task-service
+spec:
+  maxReplicas: 5
+  behavior:
+    scaleDown:
+      # DEMO ONLY: base/production keep the 300s default. 60s lets the HPA demo
+      # (k8s/scripts/demo-hpa.sh) show scale-down in about 3 minutes instead of 6+.
+      stabilizationWindowSeconds: 60
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-task-service
+spec:
+  # DEMO ONLY: shortens the "failed rollout" demo (k8s/scripts/demo-bad-rollout.sh).
+  # Staging pods start in seconds, so 60s is still generous here; production
+  # keeps the base 120s to allow for image pulls on cold nodes.
+  progressDeadlineSeconds: 60

@@ -1,0 +1,32 @@
+# Staging: the environment deployed on the local kind cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: devops-task-staging
+resources:
+  - namespace.yaml
+  - ../../base
+labels:
+  - includeSelectors: false
+    pairs:
+      environment: staging
+# Image: name -> tag. Bump the tag here (or `kustomize edit set image`) to
+# release; the manifests themselves do not change.
+images:
+  - name: devops-task-service
+    newTag: 1.0.0
+configMapGenerator:
+  - name: app-config
+    behavior: merge
+    literals:
+      - APP_ENV=staging
+patches:
+  - path: patch-staging.yaml
+  # Host name: public wildcard DNS, *.localtest.me resolves to 127.0.0.1, so no
+  # /etc/hosts edit is needed. JSON patch because lists cannot be merged by key.
+  - target:
+      kind: Ingress
+      name: devops-task-service
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.localtest.me

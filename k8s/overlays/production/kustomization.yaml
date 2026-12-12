@@ -1,0 +1,49 @@
+# Production: rendered and validated like staging, but not deployed by the
+# local demo. Differences from staging: more replicas and headroom, zone
+# spreading, a stricter PDB, the real hostname and (on EKS) an immutable image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: devops-task-production
+resources:
+  - namespace.yaml
+  - ../../base
+labels:
+  - includeSelectors: false
+    pairs:
+      environment: production
+images:
+  - name: devops-task-service
+    # On EKS: newName is the ECR repository and the reference is pinned by
+    # digest (digest: sha256:...) instead of a mutable tag. Left as a local tag
+    # here because there is no registry in this exercise.
+    newTag: 1.0.0
+configMapGenerator:
+  - name: app-config
+    behavior: merge
+    literals:
+      - APP_ENV=production
+patches:
+  - path: patch-production.yaml
+  # Also spread across availability zones (JSON patch: append to the base list).
+  - target:
+      kind: Deployment
+      name: devops-task-service
+    patch: |-
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints/-
+        value:
+          maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: devops-task-service
+  # Real hostname (placeholder). On EKS this Ingress also becomes
+  # ingressClassName: alb plus ALB annotations (see k8s/README.md).
+  - target:
+      kind: Ingress
+      name: devops-task-service
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.example.com
