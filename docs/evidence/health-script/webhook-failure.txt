@@ -1,0 +1,3 @@
+$ HEALTH_WEBHOOK_URL=http://127.0.0.1:9/token-not-printed scripts/system_health.sh --quiet --no-log --mem 1 --mem-crit 95
+system_health.sh: notice: webhook delivery failed (curl exit 7); will retry on the next run
+exit code: 1

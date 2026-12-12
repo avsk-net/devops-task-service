@@ -1,0 +1,83 @@
+$ scripts/system_health.sh --json --no-log --mem 1 --mem-crit 95 | python3 -m json.tool
+{
+    "timestamp": "2026-12-12T04:39:27Z",
+    "hostname": "demo-host",
+    "status": "WARNING",
+    "exit_code": 1,
+    "cpu": {
+        "usage_percent": 24.1,
+        "warn": 90,
+        "crit": 95,
+        "cores": 8,
+        "sample_seconds": 1
+    },
+    "memory": {
+        "total_mib": 15758,
+        "available_mib": 6365,
+        "used_percent": 59.6,
+        "warn": 1,
+        "crit": 95
+    },
+    "load": {
+        "load1": 1.9,
+        "load5": 2.8,
+        "load15": 2.85,
+        "warn": 8.0,
+        "crit": 16.0
+    },
+    "disk_thresholds": {
+        "warn": 80,
+        "crit": 90
+    },
+    "disks": [
+        {
+            "mount": "/etc/hosts",
+            "fstype": "ext4",
+            "device": "/dev/nvme0n1p2",
+            "size_mib": 103100,
+            "used_mib": 74455,
+            "used_percent": 77
+        }
+    ],
+    "top_processes": [
+        {
+            "pid": 3770,
+            "rss_mib": 11.1,
+            "mem_percent": 0.0,
+            "command": "python3 -m json.tool"
+        },
+        {
+            "pid": 3769,
+            "rss_mib": 4.1,
+            "mem_percent": 0.0,
+            "command": "bash scripts/system_health.sh --json --no-log --mem 1 --mem-crit 95"
+        },
+        {
+            "pid": 3793,
+            "rss_mib": 3.5,
+            "mem_percent": 0.0,
+            "command": "ps -eo pid=,rss=,pmem=,args= --sort=-rss -ww"
+        },
+        {
+            "pid": 3763,
+            "rss_mib": 3.2,
+            "mem_percent": 0.0,
+            "command": "bash -c scripts/system_health.sh --json --no-log --mem 1 --mem-crit 95 | python3 -m json.tool"
+        },
+        {
+            "pid": 3790,
+            "rss_mib": 2.7,
+            "mem_percent": 0.0,
+            "command": "bash scripts/system_health.sh --json --no-log --mem 1 --mem-crit 95"
+        }
+    ],
+    "warnings": [
+        {
+            "level": "WARNING",
+            "metric": "memory",
+            "subject": "memory",
+            "message": "Memory usage is 59.6%, above warning threshold 1%"
+        }
+    ]
+}
+exit code: 0

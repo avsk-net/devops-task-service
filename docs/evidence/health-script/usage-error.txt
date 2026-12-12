@@ -1,0 +1,4 @@
+$ scripts/system_health.sh --disk 150 2>&1 | head -n 2; exit ${PIPESTATUS[0]}
+system_health.sh: error: --disk must be between 0 and 100 (got 150)
+Usage: system_health.sh [options]
+exit code: 64

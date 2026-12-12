@@ -1,0 +1,114 @@
+$ scripts/tests/test_system_health.sh
+== static / CLI ==
+PASS  help exits 0
+PASS  help shows usage
+PASS  help documents exit codes
+PASS  help documents webhook env
+PASS  version exits 0
+PASS  version prints a number
+PASS  bad usage '--bogus' exits 64
+PASS  bad usage '--disk abc' exits 64
+PASS  bad usage '--disk 101' exits 64
+PASS  bad usage '--disk -1' exits 64
+PASS  bad usage '--cpu' exits 64
+PASS  bad usage '--keep 0' exits 64
+PASS  bad usage '--max-size 5X' exits 64
+PASS  bad usage '--interval 0' exits 64
+PASS  bad usage '--load x' exits 64
+PASS  bad usage '--json=1' exits 64
+PASS  bad usage 'positional' exits 64
+PASS  bad usage '--cpu 95 --cpu-crit 90' exits 64
+PASS  bad usage '--webhook-cooldown 9999999' exits 64
+PASS  unknown flag prints usage to stderr
+PASS  unwritable log directory exits 73
+PASS  unwritable log gives a clear message
+== exit codes ==
+PASS  healthy run exits 0
+PASS  healthy text header
+PASS  healthy run has no warnings
+PASS  memory over warn exits 1
+PASS  warning line printed
+PASS  memory over crit exits 2
+PASS  critical line printed
+PASS  max severity wins (warning + critical = 2)
+PASS  per-mount disk finding
+PASS  --flag=value syntax works
+PASS  warn above default crit raises crit instead of failing
+PASS  load over warn exits 1
+PASS  load warning text
+PASS  load over crit exits 2
+PASS  load equal to threshold is not a warning
+PASS  cpu over warn exits 1
+PASS  cpu warning text
+== output formats ==
+PASS  json warning exits 1
+PASS  --json output is valid JSON
+PASS  json output is a single line
+PASS  json has status
+PASS  json has warnings array entry
+PASS  json has disks array
+PASS  json has top_processes
+PASS  healthy json has empty warnings
+PASS  JSON stays valid under a foreign locale
+PASS  --quiet prints nothing to stdout
+PASS  --quiet keeps the exit code
+PASS  --comm-only works
+PASS  tmpfs is not reported
+PASS  overlay is not reported
+PASS  json_str neutralises quotes, backslashes, control and non-ASCII bytes
+PASS  json_str escapes embedded JSON
+PASS  cpu_percent: 100 busy of 100 total jiffies = 100.0 (clamped delta)
+PASS  cpu_percent: 25 busy of 100 total = 25.0
+PASS  cpu_percent: zero elapsed jiffies does not divide by zero
+PASS  webhook_kind: discord.com host -> discord
+PASS  webhook_kind: slack host -> slack
+PASS  webhook_kind: explicit type wins (case-insensitive)
+== log append, rotation, locking ==
+PASS  logging run exits 0
+PASS  log entry equals stdout
+PASS  second run appends (2 entries)
+PASS  entry has ISO8601 UTC timestamp
+PASS  timestamp format is YYYY-MM-DDTHH:MM:SSZ
+PASS  json log line equals stdout
+PASS  HEALTH_LOG_FILE env is honoured
+PASS  --log-file beats HEALTH_LOG_FILE
+PASS  --no-log creates no file
+PASS  rotation keeps exactly --keep=3 rotated files
+PASS  rotated generations .1-.3 exist, .4 does not
+PASS  --compress produces valid .gz generations and respects --keep
+PASS  no rotation while under --max-size
+PASS  lock held: health exit code is still reported (1)
+PASS  lock held: clear stderr message
+PASS  lock held: stdout still printed
+PASS  lock held: log was not written
+PASS  waiting for the lock succeeds
+PASS  log written after the lock was released
+PASS  6 concurrent runs -> 6 intact log entries
+PASS  every concurrent log line is valid JSON
+== webhook ==
+PASS  failing webhook does not change exit code (warning=1)
+PASS  failing webhook is reported on stderr
+PASS  webhook URL is never printed (stderr)
+PASS  webhook URL is never printed (stdout)
+PASS  failing webhook does not change exit code (critical=2)
+PASS  invalid webhook URL does not change exit code
+PASS  invalid webhook URL is reported
+PASS  healthy run with webhook configured exits 0
+PASS  no webhook attempt when healthy
+PASS  healthy run sends nothing
+PASS  successful webhook keeps exit code 1
+PASS  warning sends one message
+PASS  Slack payload is valid JSON
+PASS  default payload uses Slack key
+PASS  payload names the finding
+PASS  same warning inside cooldown is suppressed
+PASS  --webhook-cooldown 0 always sends
+PASS  escalation to critical exits 2
+PASS  escalation bypasses the cooldown
+PASS  recovery itself sends nothing
+PASS  a new problem after recovery alerts immediately
+PASS  HEALTH_WEBHOOK_TYPE=discord uses the content key
+PASS  Discord payload is valid JSON
+
+Result: 105 passed, 0 failed
+exit code: 0

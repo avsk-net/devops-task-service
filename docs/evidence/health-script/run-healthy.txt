@@ -1,0 +1,15 @@
+$ scripts/system_health.sh --log-file /var/log/system_health/health_log.txt
+=== system health | 2026-12-12T04:39:23Z | host=demo-host | status=OK ===
+CPU      : 27.7% busy over 1s, 8 cores  [warn>90% crit>95%]
+Memory   : 59.3% used, 6407 MiB available of 15758 MiB  [warn>85% crit>95%]
+Load avg : 1.89 2.82 2.86 (1/5/15 min, 5 min compared)  [warn>8.00 crit>16.00]
+Disks    : (warn>80% crit>90%)
+  /etc/hosts               ext4      76%  74294 of 103100 MiB used  (/dev/nvme0n1p2)
+Top 5 processes by memory:
+  PID        %MEM   RSS(MiB)  COMMAND
+  3560        0.0        4.1  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt
+  3589        0.0        3.5  ps -eo pid=,rss=,pmem=,args= --sort=-rss -ww
+  3586        0.0        2.6  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt
+  3587        0.0        2.2  bash scripts/system_health.sh --log-file /var/log/system_health/health_log.txt
+  3588        0.0        2.0  awk -v n=5 -v max=100 $1 ~ /^[0-9]+$/ && cnt < n { cmd = $4 for (i = 5; i <= NF; i++) cmd = cmd "...
+exit code: 0
