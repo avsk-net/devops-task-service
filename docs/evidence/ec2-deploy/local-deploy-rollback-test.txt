@@ -1,0 +1,52 @@
+# Local test of deploy/ec2/deploy-app.sh against a throw-away registry (no AWS involved).
+$ deploy/ec2/test-deploy.sh
+
+== Preparing: registry on :15000, good and broken images
+
+== 1. Deploy a good image
+2026-12-12T04:44:51Z deploy-app: pulling localhost:15000/devops-task-service:good
+2026-12-12T04:44:51Z deploy-app: starting localhost:15000/devops-task-service:good (previous: none)
+2026-12-12T04:44:51Z deploy-app: deploy OK: localhost:15000/devops-task-service:good
+PASS serving 1.0.0
+
+== 2. Deploy a broken image: expect failure + automatic rollback
+2026-12-12T04:44:52Z deploy-app: pulling localhost:15000/devops-task-service:bad
+2026-12-12T04:44:52Z deploy-app: starting localhost:15000/devops-task-service:bad (previous: localhost:15000/devops-task-service:good)
+2026-12-12T04:45:00Z deploy-app: smoke test FAILED for localhost:15000/devops-task-service:bad; container output follows
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+    | healthcheck: Get "http://127.0.0.1:8080/health": dial tcp 127.0.0.1:8080: connect: connection refused
+2026-12-12T04:45:00Z deploy-app: rolling back to localhost:15000/devops-task-service:good
+2026-12-12T04:45:01Z deploy-app: ROLLBACK OK: serving localhost:15000/devops-task-service:good again
+PASS deploy reported as failed (exit 1)
+PASS rolled back: still serving 1.0.0
+PASS state: current is still the good image
+
+== 3. Deploy a newer good image, then manual rollback
+2026-12-12T04:45:01Z deploy-app: pulling localhost:15000/devops-task-service:good2
+2026-12-12T04:45:01Z deploy-app: starting localhost:15000/devops-task-service:good2 (previous: localhost:15000/devops-task-service:good)
+2026-12-12T04:45:01Z deploy-app: deploy OK: localhost:15000/devops-task-service:good2
+PASS serving 1.2.0
+2026-12-12T04:45:02Z deploy-app: rolling back localhost:15000/devops-task-service:good2 -> localhost:15000/devops-task-service:good
+2026-12-12T04:45:02Z deploy-app: ROLLBACK OK: serving localhost:15000/devops-task-service:good
+PASS rollback switched back to 1.0.0
+
+== 4. Idempotency: redeploying the running image is a no-op
+2026-12-12T04:45:02Z deploy-app: already running localhost:15000/devops-task-service:good, nothing to do
+PASS no-op detected
+
+== 5. Input validation
+PASS malformed image ref rejected (exit 64)
+
+== status
+current : localhost:15000/devops-task-service:good
+previous: localhost:15000/devops-task-service:good2
+container: deploy-test-app Up Less than a second (health: starting)
+health  : ok
+
+All deploy tests passed.
+exit code: 0
