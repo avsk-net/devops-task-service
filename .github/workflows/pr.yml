@@ -160,6 +160,43 @@ jobs:
       - name: Apply to an AWS emulator (moto) and assert on the result
         run: terraform/tests/moto/run.sh
 
+  observability:
+    name: Observability config (promtool, compose, dashboards)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PROMETHEUS_IMAGE: prom/prometheus:v3.17.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: promtool check config and rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus.yml
+
+      - name: promtool unit tests for alert rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" test rules \
+            /etc/prometheus/tests/app.test.yml \
+            /etc/prometheus/tests/host.test.yml \
+            /etc/prometheus/tests/containers.test.yml
+
+      - name: compose files are valid (the admin password is required, not defaulted)
+        run: |
+          GRAFANA_ADMIN_PASSWORD=ci-placeholder \
+            docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config -q
+          if GRAFANA_ADMIN_PASSWORD='' docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config -q 2>/dev/null; then
+            echo "::error::compose must refuse to start without GRAFANA_ADMIN_PASSWORD"; exit 1
+          fi
+
+      - name: dashboard JSON is in sync with its generator
+        run: |
+          python3 observability/scripts/gen_dashboards.py
+          git diff --exit-code observability/grafana/dashboards
+
   workflow-lint:
     name: Workflow lint (actionlint)
     runs-on: ubuntu-latest
