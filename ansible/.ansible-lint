@@ -1,0 +1,10 @@
+---
+# ansible-lint configuration. "production" is the strictest built-in profile
+# (it includes min, basic, moderate, safety and shared).
+profile: production
+# Do not reach out to Galaxy while linting; collections are baked into the
+# tools image (tests/Dockerfile) from requirements.yml.
+offline: true
+exclude_paths:
+  - tests/
+  - .ansible/
