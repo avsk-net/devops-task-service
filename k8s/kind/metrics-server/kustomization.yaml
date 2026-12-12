@@ -1,0 +1,18 @@
+# metrics-server, needed by the HPA (it serves the metrics.k8s.io API that
+# `kubectl top` and the autoscaler read). Release pinned to v0.9.1.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: metrics-server
+    patch: |-
+      # KIND-ONLY. kind kubelets use self-signed serving certificates that
+      # metrics-server cannot verify, so it needs --kubelet-insecure-tls.
+      # On EKS/GKE/AKS the kubelet certs are CA-signed: do NOT use this flag,
+      # install the stock manifest or the managed add-on.
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --kubelet-insecure-tls
