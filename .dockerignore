@@ -1,0 +1,11 @@
+# Only app/ and the Dockerfile are needed to build. Ignore everything else so
+# the build context stays tiny and unrelated edits don't bust the cache.
+*
+!app/
+!Dockerfile
+
+# ...and inside app/:
+**/*_test.go
+**/.git
+**/*.out
+**/coverage*
