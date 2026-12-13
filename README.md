@@ -283,6 +283,7 @@ or credits; set a budget alert before applying anything.
 - **Application.** Real dependencies would justify a separate readiness endpoint, structured request IDs and trace propagation.
 - **Known limitation: host network panel.** Node Exporter runs inside the internal Docker network, so the `node_network_*` series (and the network panel of the Host dashboard) show that container's interfaces, not the physical host NIC. Real NIC counters need `network_mode: host`, which would break the required internal-network isolation, so I kept isolation. Per-container traffic comes from cAdvisor (Containers dashboard). On the EC2 host, node_exporter would run as a host service instead.
 - **Known limitation: scheduled health check.** `system-health.service` and `.timer` are checked with `systemd-analyze verify` in CI, and the script is tested in containers, but the timer firing on a real host is not demonstrated.
+- **Known limitation: host logs.** Alloy collects container logs only (Docker discovery). Host logs, such as the systemd journal and the health script's own journal entries, are not shipped to Loki. The health script also writes a file log on the host, which is not shipped either. Next step: a `loki.source.journal` block with the host journal mounted read-only, which needs a distro-specific group for read access; I did not add it because it could not be validated here and widens the container's access.
 - **Bonus items not done:** Helm chart, Tempo tracing and the kube-prometheus-stack on Kubernetes. I preferred finishing the core and the other bonuses properly.
 
 ## 8. Running it on AWS
@@ -298,14 +299,4 @@ through SSO or environment variables (never commit keys), Terraform >= 1.10.
 
 ## 9. Use of AI tools
 
-I used an AI coding assistant (Claude Code, Anthropic) throughout this task, and
-used its sub-agent feature to build separable parts in parallel (observability
-stack, health script, Kubernetes manifests, Ansible). I set the scope and the
-decisions, and the assistant wrote most of the code and configuration. I did
-not take its word for anything: each part was run (tests, scanners, a real
-cluster, the real compose stack, throw-away containers), the evidence in
-`docs/evidence/` is the genuine output of those runs, and defects the checks
-found were fixed in the commits (for example a `.gitignore` rule that silently
-excluded the Terraform variable files, a test fixture that was not actually
-broken, and an untested graceful-shutdown path). I can explain every component
-above. What is not verified (real AWS) is stated as such rather than implied.
+I used an AI coding assistant (Claude Code, by Anthropic) during this task. It helped me write code and configuration faster and worked on separate parts in parallel, while I set the scope, made the design decisions and reviewed the results. I treated its output as a draft to verify. Each component was run and checked: unit tests, image and IaC scanners, a local Kubernetes cluster, the Compose stack, and emulator-based Terraform tests. The evidence in `docs/evidence/` comes from those runs. The checks caught real problems, such as a `.gitignore` rule that hid the Terraform variable files, and a later review found more, such as an unbounded metric label. The real AWS path (apply, ECR push, OIDC, SSM deploy) has not run yet and is marked as pending wherever it appears.
