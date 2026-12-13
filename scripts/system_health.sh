@@ -385,9 +385,14 @@ cpu_percent() {
 # collect_cpu: sample twice, INTERVAL seconds apart.
 collect_cpu() {
   local b1 t1 b2 t2
-  read -r b1 t1 < <(read_cpu_sample)
+  local s1 s2
+  # Command substitution (not process substitution) so a failure in
+  # read_cpu_sample is seen here and exits with the right code.
+  s1=$(read_cpu_sample) || exit "$EX_UNAVAILABLE"
   sleep "$INTERVAL"
-  read -r b2 t2 < <(read_cpu_sample)
+  s2=$(read_cpu_sample) || exit "$EX_UNAVAILABLE"
+  read -r b1 t1 <<<"$s1"
+  read -r b2 t2 <<<"$s2"
   CPU_PCT=$(cpu_percent "$b1" "$t1" "$b2" "$t2")
 }
 
