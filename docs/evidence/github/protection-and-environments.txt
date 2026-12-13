@@ -1,0 +1,17 @@
+# Repository protection as configured via the GitHub API (captured 2026-12-13T06:12Z)
+
+$ gh api repos/avsk-net/devops-task-service/branches/main/protection (summary)
+{"allow_deletions":false,"allow_force_pushes":false,"enforce_admins":false,"required_approving_reviews":0,"required_checks":["Ansible (lint, syntax, converge on Debian + Amazon Linux, idempotency)","Build image and scan (trivy)","Dockerfile lint (hadolint)","EC2 deploy script test (deploy + rollback)","Go lint, test, coverage","Kubernetes manifests (kustomize, kubeconform, Trivy)","Observability config (promtool, compose, dashboards)","Shell lint (shellcheck)","Shell script tests","Terraform fmt, validate, IaC scan, emulator apply","VERSION file is valid semver","Workflow lint (actionlint)"],"required_conversation_resolution":true,"required_linear_history":true,"required_status_checks_strict":true}
+
+$ gh api repos/avsk-net/devops-task-service/environments (names)
+production
+staging
+
+$ production: required reviewers and deployment branches
+[{"reviewers":["User"],"type":"required_reviewers"},{"reviewers":[],"type":"branch_policy"}]
+branch policy: main (branch)
+
+$ staging: deployment branches
+branch policy: main (branch)
+
+Note: the production gate fires only when deploy is enabled (AWS_DEPLOY_ENABLED=true). It is configured but not exercised, because no AWS account exists yet.

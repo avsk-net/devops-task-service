@@ -22,7 +22,7 @@ Repository **variables** (Settings -> Secrets and variables -> Actions -> Variab
 | `AWS_REGION` | `ap-southeast-1` | Region of ECR and the instances |
 | `ECR_REPOSITORY` | `devops-task` | Optional, this is the default |
 
-GitHub **environments**: create `staging` and `production`. On `production`, add **required reviewers** so a promotion waits for an explicit approval. The environment name is part of the OIDC subject (`repo:<owner>/<repo>:environment:production`) that the AWS role trusts, so only jobs running in those environments (or on `main`) can obtain AWS credentials. Pull requests never can.
+GitHub **environments** `staging` and `production` are configured (evidence: `docs/evidence/github/protection-and-environments.txt`). Both deploy only from `main`. `production` has a **required reviewer**, so a promotion waits for an explicit approval. The reviewer is the repository owner, so this is a manual pause, not a second pair of eyes; add a second reviewer when the team grows. The gate fires only when deploy is enabled (`AWS_DEPLOY_ENABLED=true`), so it is configured but not yet exercised. The environment name is part of the OIDC subject (`repo:<owner>/<repo>:environment:production`) that the AWS role trusts, so only jobs running in those environments (or on `main`) can obtain AWS credentials. Pull requests never can.
 
 Built-in, nothing to configure: `GITHUB_TOKEN` (push to GHCR, `packages: write`).
 
