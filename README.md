@@ -25,7 +25,7 @@ captured output that proves it.
 | Kubernetes (kind): rolling update, rollback, HPA | done, run | [evidence](docs/evidence/kubernetes) |
 | Observability: Prometheus, Grafana, Loki, Alloy, Node Exporter, cAdvisor (+ Alertmanager) | done, run | [screenshots](docs/evidence/dashboards), [evidence](docs/evidence/observability) |
 | Ansible host hardening + health-check roles (bonus) | done, linted, **converged in Debian and Amazon Linux containers** (systemd path and SSM connection untested) | [evidence](docs/evidence/ansible) |
-| `system_health.sh` | done, 105 tests | [evidence](docs/evidence/health-script) |
+| `system_health.sh` | done, 106 tests | [evidence](docs/evidence/health-script) |
 
 ## Repository map
 
@@ -120,7 +120,7 @@ make lint                               # hadolint on the Dockerfile
 make alerts-test                        # promtool: validate and unit-test the alert rules
 
 scripts/system_health.sh --help         # see scripts/README.md for flags and exit codes
-scripts/tests/test_system_health.sh     # 105 checks
+scripts/tests/test_system_health.sh     # 106 checks
 deploy/ec2/test-deploy.sh               # deploy + failed deploy + automatic rollback, local registry
 
 terraform/tests/moto/run.sh             # real apply of both environments to an AWS emulator

@@ -8,6 +8,9 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: {interval: weekly}
+  - package-ecosystem: terraform
+    directories: [/terraform, /terraform/bootstrap]
+    schedule: {interval: weekly}
   - package-ecosystem: gomod
     directory: /app
     schedule: {interval: weekly}

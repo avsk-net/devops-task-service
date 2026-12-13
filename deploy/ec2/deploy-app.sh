@@ -40,7 +40,7 @@ AWS_REGION="${AWS_REGION:-}"
 LOCK_FILE="${DEPLOY_LOCK_FILE:-/var/lock/app-deploy.lock}"
 
 log() { printf '%s deploy-app: %s\n' "$(date -u +%FT%TZ)" "$*"; }
-die() { log "ERROR: $*"; exit "${2:-1}"; }
+die() { local msg=$1 code=${2:-1}; log "ERROR: ${msg}"; exit "$code"; }
 
 usage() {
   sed -n '3,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'

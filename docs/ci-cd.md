@@ -1,6 +1,6 @@
 # CI/CD
 
-Three workflows under `.github/workflows/`:
+Four workflows under `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 |---|---|---|

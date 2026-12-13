@@ -126,3 +126,23 @@ func TestStructuredLogs(t *testing.T) {
 		t.Errorf("unexpected log: %v", second)
 	}
 }
+
+// A client can send any token as the HTTP method; the metric label must stay
+// bounded or each new value would create new time series.
+func TestMetricsMethodLabelIsBounded(t *testing.T) {
+	h, _ := newTestServer(t, false)
+	for _, m := range []string{"FOO1", "FOO2", "BREW"} {
+		do(h, m, "/")
+	}
+	do(h, http.MethodGet, "/")
+
+	rec := do(h, http.MethodGet, "/metrics")
+	body, _ := io.ReadAll(rec.Body)
+	text := string(body)
+	if strings.Contains(text, "FOO1") || strings.Contains(text, "BREW") {
+		t.Error("raw request method leaked into metric labels")
+	}
+	if !strings.Contains(text, `http_requests_total{method="OTHER",route="/",status="405"} 3`) {
+		t.Error("unknown methods did not collapse into method=\"OTHER\"")
+	}
+}

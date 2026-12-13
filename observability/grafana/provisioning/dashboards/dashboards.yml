@@ -7,7 +7,7 @@ providers:
     orgId: 1
     folder: DevOps Task # folder shown in the Grafana UI
     type: file
-    disableDeletion: true # a dashboard removed from the repo is removed from Grafana
+    disableDeletion: false # a dashboard removed from the repo is also removed from Grafana
     allowUiUpdates: false # the files are the source of truth; UI edits are not persisted
     updateIntervalSeconds: 30 # re-read the folder every 30s
     options:

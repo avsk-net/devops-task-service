@@ -38,6 +38,7 @@ PASS  load over warn exits 1
 PASS  load warning text
 PASS  load over crit exits 2
 PASS  load equal to threshold is not a warning
+PASS  malformed /proc/stat exits 69
 PASS  cpu over warn exits 1
 PASS  cpu warning text
 == output formats ==
@@ -110,5 +111,5 @@ PASS  a new problem after recovery alerts immediately
 PASS  HEALTH_WEBHOOK_TYPE=discord uses the content key
 PASS  Discord payload is valid JSON
 
-Result: 105 passed, 0 failed
+Result: 106 passed, 0 failed
 exit code: 0

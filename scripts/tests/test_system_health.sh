@@ -161,6 +161,12 @@ assert_rc "load over crit exits 2" 2
 run env HEALTH_PROC_DIR="$D/proc" "${S[@]}" --no-log "${HEALTHY[@]}" --load 9
 assert_rc "load equal to threshold is not a warning" 0
 
+# A /proc/stat in an unexpected format must exit 69 (unavailable), not 1.
+rm -f "$D/proc/stat"; echo "garbage 1 2 3" >"$D/proc/stat"
+run env HEALTH_PROC_DIR="$D/proc" "${S[@]}" --no-log "${HEALTHY[@]}"
+assert_rc "malformed /proc/stat exits 69" 69
+rm -f "$D/proc/stat"; cp /proc/stat "$D/proc/stat"
+
 # CPU: a busy loop guarantees non-zero usage during the sampling window.
 (while :; do :; done) &
 BUSY=$!

@@ -34,8 +34,9 @@ func newMetrics(version, env string) *metrics {
 		latency: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "http_request_duration_seconds",
 			Help: "HTTP request latency in seconds.",
-			// Tuned for a service whose normal latency is single-digit ms.
-			Buckets: []float64{.001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5},
+			// Tuned for a service whose normal latency is sub-millisecond to
+			// single-digit ms (the first buckets keep p50/p95 meaningful).
+			Buckets: []float64{.0001, .00025, .0005, .001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5},
 		}, []string{"method", "route"}),
 		inflight: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "http_requests_in_flight",
@@ -79,7 +80,20 @@ func route(r *http.Request) string {
 	}
 }
 
+// methodLabel keeps the method label bounded: a client can send any token as
+// the HTTP method, and every new value would otherwise create new series.
+func methodLabel(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return method
+	default:
+		return "OTHER"
+	}
+}
+
 func (m *metrics) observe(method, rt string, status int, d time.Duration) {
+	method = methodLabel(method)
 	m.requests.WithLabelValues(method, rt, strconv.Itoa(status)).Inc()
 	m.latency.WithLabelValues(method, rt).Observe(d.Seconds())
 	if status >= 500 {
