@@ -12,6 +12,7 @@ started with one command. Everything lives in this directory plus
 | Grafana Alloy | log collection (Docker discovery, JSON parsing) | v1.22.1 |
 | Node Exporter | host metrics | v1.13.1 |
 | cAdvisor | per-container metrics | v0.61.1 |
+| Alertmanager | alert grouping and Discord delivery (see [Alert delivery](#alert-delivery-alertmanager---discord)) | v0.35.1 |
 | docker-socket-proxy | read-only filter in front of the Docker socket | v0.5.0 |
 
 ## Quick start
@@ -157,7 +158,7 @@ script; regenerate with `python3 observability/scripts/gen_dashboards.py`.
 | Dashboard (uid) | Content |
 |-----------------|---------|
 | **Application - Overview** (`app-overview`) | up, request rate, 5xx ratio, p95/p99; request rate by status; p50/p95/p99; **5xx ratio next to the Loki logs panel** with a `level` variable and a free-text `search` box; log volume by level |
-| **Host - Overview** (`host-overview`) | CPU busy and per mode, memory, filesystem usage (red at the 80% alert line), disk throughput, network, load, uptime |
+| **Host - Overview** (`host-overview`) | CPU busy and per mode, memory, filesystem usage (red at the 80% alert line), disk throughput, network (**the Node Exporter container's own interfaces, not the host NIC**, see the limitation in `docker-compose.monitoring.yml`), load, uptime |
 | **Containers - Overview** (`containers-overview`) | per-container memory working set **relative to the configured limit** (bar gauge, table with limit in bytes, time series with the 90% alert line), CPU and CPU vs limit, network, uptime, OOM kills |
 
 Request-based panels exclude `/health` and `/metrics` (probes and scrapes are

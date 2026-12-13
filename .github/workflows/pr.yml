@@ -117,6 +117,8 @@ jobs:
           persist-credentials: false
       - name: system_health.sh test suite
         run: scripts/tests/test_system_health.sh
+      - name: systemd units pass systemd-analyze verify
+        run: scripts/tests/verify_systemd_units.sh
 
   deploy-script-test:
     name: EC2 deploy script test (deploy + rollback)

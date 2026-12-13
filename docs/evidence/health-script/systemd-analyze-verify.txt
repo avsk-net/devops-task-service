@@ -1,0 +1,8 @@
+$ scripts/tests/verify_systemd_units.sh   (systemd-analyze verify on temporary copies of the shipped units)
+systemd-analyze verify (temporary copies in <tmp>)
+PASS: no findings for system-health.service / system-health.timer
+exit code: 0
+
+# Negative check: a misspelled directive (Persistentt=) in the timer is reported and the script exits 1:
+# /tmp/<tmp>/system-health.timer:11: Unknown key name 'Persistentt' in section 'Timer', ignoring.
+# FAIL: systemd-analyze reported problems in the system-health units
