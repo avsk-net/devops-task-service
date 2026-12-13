@@ -211,7 +211,7 @@ flowchart LR
 1. A PR must pass every gate in `pr.yml` (below) before merge. `VERSION` is bumped there.
 2. Merge to `main` runs `release.yml`: build once for amd64+arm64, push, attach SBOM and provenance, sign the digest (Cosign, keyless), scan the *published* digest (fail on CRITICAL).
 3. The same run deploys that tag to **staging** over SSM and smoke-tests it from the outside: `/health` must answer **and** `/` must report the version that was released.
-4. **Production is a separate, approved promotion** (`promote.yml`, protected GitHub environment with a required reviewer). Nothing is rebuilt; the exact staged image is promoted.
+4. **Production is a separate, approved promotion** (`promote.yml`, GitHub environment `production` with a required reviewer and `main` as the only deployment branch; `main` itself requires the 12 PR checks, no force pushes, and linear history; see [`docs/evidence/github/protection-and-environments.txt`](docs/evidence/github/protection-and-environments.txt)). The reviewer gate is configured but activates only once AWS deploy is enabled. Nothing is rebuilt; the exact staged image is promoted.
 
 **Pipeline gates (every PR):** gofmt + golangci-lint; unit tests with `-race` and an 80% coverage gate; hadolint; shellcheck (all scripts); actionlint; script test suites; Terraform fmt/validate/IaC scan/emulator apply; Kubernetes schema + security lint; promtool and Alertmanager tests; image build, smoke test and a **Trivy gate that fails on CRITICAL** (shown failing on a deliberately vulnerable base image: [evidence](docs/evidence/ci/trivy-gate-failure.md)).
 

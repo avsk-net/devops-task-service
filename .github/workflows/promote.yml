@@ -2,7 +2,7 @@ name: Promote to production
 
 # Manual promotion of an image that is already built, signed and running in
 # staging. Nothing is rebuilt: production runs byte-for-byte what staging ran.
-# The `production` GitHub environment should require a reviewer (see README).
+# The `production` GitHub environment requires a reviewer and allows only `main` (configured; see docs/ci-cd.md).
 on:
   workflow_dispatch:
     inputs:
