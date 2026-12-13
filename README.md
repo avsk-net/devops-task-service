@@ -18,7 +18,7 @@ captured output that proves it.
 |---|---|---|
 | App, tests, Dockerfile, compose | done, run | [`app/`](app), image 4.7 MB compressed |
 | CI on pull requests (lint, test, coverage, hadolint, shellcheck, Trivy gate) | done, green | [`docs/ci-cd.md`](docs/ci-cd.md), [evidence](docs/evidence/ci) |
-| Release pipeline on `main` (multi-arch, tags, GHCR push, SBOM, Cosign, Trivy) | done, ran on `main` | [run](https://github.com/avsk-net/devops-task-service/actions/runs/48936360554), [Cosign verify](docs/evidence/ci/cosign-verify.txt) |
+| Release pipeline on `main` (multi-arch, tags, GHCR push, SBOM, Cosign, Trivy) | done, ran on `main` | [run](https://github.com/avsk-net/devops-task-service/actions/runs/48936360554) (later runs on `main` are green too), [Cosign verify](docs/evidence/ci/cosign-verify.txt) |
 | Deploy to EC2 over SSM with smoke test and auto-rollback | written; deploy/rollback logic **tested locally** | [local test](docs/evidence/ec2-deploy/local-deploy-rollback-test.txt) |
 | Terraform (bootstrap + staging/production) | written, scanned, **applied to an emulator** | [emulator run](docs/evidence/terraform/emulator-apply-test.txt) |
 | Real `terraform apply`, ECR push, EC2 deploy, CloudWatch logs | **pending an AWS account** | see [Running it on AWS](#8-running-it-on-aws) |
@@ -281,6 +281,8 @@ or credits; set a budget alert before applying anything.
 - **Supply chain.** Verify the Cosign signature in-cluster with an admission policy (Kyverno), pin and verify by digest end to end, generate and store SBOMs with vulnerability re-scans on a schedule.
 - **Kubernetes.** NetworkPolicies, an External Secrets setup, Helm packaging with per-environment values, kube-prometheus-stack, Karpenter, multi-AZ spread proved on a multi-node cluster.
 - **Application.** Real dependencies would justify a separate readiness endpoint, structured request IDs and trace propagation.
+- **Known limitation: host network panel.** Node Exporter runs inside the internal Docker network, so the `node_network_*` series (and the network panel of the Host dashboard) show that container's interfaces, not the physical host NIC. Real NIC counters need `network_mode: host`, which would break the required internal-network isolation, so I kept isolation. Per-container traffic comes from cAdvisor (Containers dashboard). On the EC2 host, node_exporter would run as a host service instead.
+- **Known limitation: scheduled health check.** `system-health.service` and `.timer` are checked with `systemd-analyze verify` in CI, and the script is tested in containers, but the timer firing on a real host is not demonstrated.
 - **Bonus items not done:** Helm chart, Tempo tracing and the kube-prometheus-stack on Kubernetes. I preferred finishing the core and the other bonuses properly.
 
 ## 8. Running it on AWS
