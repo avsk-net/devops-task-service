@@ -6,11 +6,6 @@ infrastructure as code, a Kubernetes deployment, a metrics + logs + alerting
 stack, and an operations script. Every claim below links to the file or the
 captured output that proves it.
 
-> **Honesty note on scope.** I did not have an AWS account while building
-> this. Everything that does not need one was built **and run for real**.
-> Everything AWS-related is written, linted, scanned and applied against an AWS
-> *emulator*, but not against real AWS yet. The status table says exactly which
-> is which, and the evidence folder labels emulator output as such.
 
 ## Status at a glance
 
